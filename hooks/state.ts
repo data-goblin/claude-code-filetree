@@ -1,7 +1,7 @@
 import type { DiffGroups } from './diff'
 import type { Target } from './open'
 import { parsePalette, type Palette } from './palette'
-import type { Change, Clock, DateFormat } from './tree'
+import type { Change, Clock, DateFormat, AgeStyle } from './tree'
 import type { TermColors } from './term'
 import type { FileTree } from '../types'
 import type { Timer } from 'claude-code'
@@ -39,6 +39,7 @@ type Settings = {
   showHiddenDefault: boolean
   columnDefault: Column
   showAge: boolean
+  ageStyle: AgeStyle
   dateSetting: DateFormat
   clock: Clock
   showHints: boolean
@@ -76,6 +77,7 @@ export const settings: Settings = {
   showHiddenDefault: true,
   columnDefault: 'date',
   showAge: false,
+  ageStyle: 'short',
   dateSetting: 'year-month-day',
   clock: '24h',
   showHints: true,

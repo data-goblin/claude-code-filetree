@@ -6,7 +6,7 @@ import type { FileNode } from '../types'
 import { settings, metrics, linking } from './state'
 import type { Seg, RowSpec } from './rows'
 import { formatLoc, counted } from './loc'
-import { humanSize, age, stamp, underAny, dirname, relative, matchSpans, highlight } from './tree'
+import { humanSize, ageText, stamp, underAny, dirname, relative, matchSpans, highlight } from './tree'
 import { classifyLink } from './links'
 import { CHEVRON_OPEN, CHEVRON_CLOSED, GUARD, isMemory, BRAIN, fileIcon } from './icons'
 import { clean } from './util'
@@ -47,7 +47,7 @@ export function gridOf($: EngineInterface, c: Look & Layout & Toolbar) {
           ? humanSize(n.size, sizePad)
           : ''
       : n.kind === 'file' || n.kind === 'dir'
-        ? (when => (when ? (settings.showAge ? age(when, now) : stamp(when, settings.dateSetting, settings.clock)) : ''))(n.kind === 'dir' ? (metrics.dirTimes.get(n.id)?.[1] ?? 0) : n.mtime)
+        ? (when => (when ? (f => (settings.showAge ? ageText(when, now, settings.ageStyle, f) : f))(stamp(when, settings.dateSetting, settings.clock)) : ''))(n.kind === 'dir' ? (metrics.dirTimes.get(n.id)?.[1] ?? 0) : n.mtime)
         : ''
     const counts = n.kind === 'dir' ? t.counts[n.id] : undefined
     const cells: Partial<Record<Col, Seg>> = {}

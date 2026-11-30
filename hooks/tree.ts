@@ -379,6 +379,7 @@ export function visibleRows(t: FileTree, order?: (a: FileNode, b: FileNode) => n
 
 export type DateFormat = 'year-month-day' | 'day-month' | 'month-day'
 export type Clock = '24h' | '12h'
+export type AgeStyle = 'short' | 'words'
 
 export function dateFormat(value: unknown): DateFormat {
   return value === 'day-month' || value === 'month-day' ? value : 'year-month-day'
@@ -386,6 +387,10 @@ export function dateFormat(value: unknown): DateFormat {
 
 export function clockSetting(value: unknown): Clock {
   return value === '12h' ? '12h' : '24h'
+}
+
+export function ageStyle(value: unknown): AgeStyle {
+  return value === 'words' ? 'words' : 'short'
 }
 
 export function stamp(ms: number, format: DateFormat = 'year-month-day', clock: Clock = '24h'): string {
@@ -416,6 +421,32 @@ export function age(ms: number, now: number): string {
   const d = new Date(ms)
   return Math.abs(s) < 365 * 86_400 ? `${MONTHS[d.getMonth()]} ${d.getDate()}` : String(d.getFullYear())
 }
+
+const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'} ago`
+
+function calendarDays(ms: number, now: number): number {
+  const a = new Date(ms)
+  const b = new Date(now)
+  return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86_400_000)
+}
+
+export function ageWords(ms: number, now: number, full: string = stamp(ms)): string {
+  if (!ms) return ''
+  const s = Math.floor((now - ms) / 1000)
+  if (s < -60) return full
+  if (s < 5) return 'just now'
+  if (s < 60) return plural(s, 'second')
+  if (s < 3600) return plural(Math.floor(s / 60), 'minute')
+  const days = calendarDays(ms, now)
+  if (s < 6 * 3600 || days === 0) return plural(Math.floor(s / 3600), 'hour')
+  if (days === 1) return 'yesterday'
+  if (days < 7) return plural(days, 'day')
+  if (days < 30) return plural(Math.floor(days / 7), 'week')
+  if (days < 90) return plural(Math.floor(days / 30), 'month')
+  return full
+}
+
+export const ageText = (ms: number, now: number, style: AgeStyle, full: string): string => (style === 'words' ? ageWords(ms, now, full) : age(ms, now))
 
 export function humanSize(bytes: number, pad: string): string {
   if (bytes < 0) return '?'

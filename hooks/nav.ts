@@ -2,7 +2,7 @@ import type { EngineInterface, RenderSurface } from 'claude-code'
 import type { FileNode } from '../types'
 import { flashing, ui, tree, zjump, previewing, mapping, marking } from './state'
 import { get, patch } from './store'
-import { pressButton } from './buttons'
+import { pressButton, toggleTime } from './buttons'
 import { loadDirs, watchTree } from './listing'
 import { DOUBLE_MS, SPIN_MS } from './consts'
 import { isGhost, rowsOf, sortBy } from './order'
@@ -119,6 +119,7 @@ async function steer($: EngineInterface, key: string, shift = false, surface?: R
   } else if (key === 's') $.clock.after(50, () => focusPane($, t.root, 'q'))
   else if (key === 'backspace' && t.searchScope && !t.query) await scopeSearch($, '')
   else if (key === 'a') await pressHeader($, 'autocollapse')
+  else if (key === 'e') await toggleTime($)
   else if (key === 'n') await sortBy($, 'name')
   else if (key === 'g') await sortBy($, 'git')
   else if (key === 'm') await sortBy($, 'metric')

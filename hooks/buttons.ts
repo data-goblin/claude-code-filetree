@@ -29,11 +29,12 @@ async function settleCollapse($: EngineInterface): Promise<void> {
 }
 
 const AGE_TICK_MS = 60_000
+const AGE_WORDS_TICK_MS = 10_000
 let ageTick: Timer | null = null
 
 export function syncAgeTick($: EngineInterface): void {
   ageTick?.cancel()
-  ageTick = settings.showAge ? $.clock.every(AGE_TICK_MS, () => $.ui.invalidate('ui.render')) : null
+  ageTick = settings.showAge ? $.clock.every(settings.ageStyle === 'words' ? AGE_WORDS_TICK_MS : AGE_TICK_MS, () => $.ui.invalidate('ui.render')) : null
 }
 
 const COLUMNS = ['date', 'age', 'size', 'loc', 'files'] as const
@@ -118,15 +119,19 @@ async function save($: EngineInterface, name: ButtonName, value: string): Promis
   return result.deny ?? ''
 }
 
-export async function pressButton($: EngineInterface, name: ButtonName): Promise<void> {
+export async function pressButton($: EngineInterface, name: ButtonName, target?: string): Promise<void> {
   const button = BUTTONS[name]
   const was = button.read(await get($))
-  const to = button.next(was)
+  const to = target ?? button.next(was)
   await apply($, name, to)
   const deny = await save($, name, to)
   if (!deny) return
   await apply($, name, was)
   $.ui.toast(`${button.stays(was)}: ${deny}`)
+}
+
+export async function toggleTime($: EngineInterface): Promise<void> {
+  await pressButton($, 'column', BUTTONS.column.read(await get($)) === 'age' ? 'date' : 'age')
 }
 
 export async function readConfig($: EngineInterface): Promise<void> {

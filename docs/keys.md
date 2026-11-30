@@ -20,6 +20,7 @@ z:            jump to a folder: opens on the 10 most recent folders, then ranks 
 c / r:        search: match case / regular expression (Aa / .* in the search row)
 q:            search: file contents instead of names (the contents toggle in the search row); j / k pick a match, Enter opens it
 a:            auto-collapse: close folders opened for Claude 10 seconds after its last touch; turning it on also closes the ones it opened while off
+e:            right column: the age / the exact date and time; from size, loc or files it goes to the age
 n / g / m:    sort by name / git changes / value column: desc, asc, off (or click the header)
 p:            show or hide the preview or treemap
 f / b:        scroll the preview a page
