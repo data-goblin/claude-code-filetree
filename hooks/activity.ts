@@ -6,7 +6,7 @@ import { get, patch } from './store'
 import { BRANCH_ROW } from './consts'
 import { ancestorsOf, join, inside, underAny, dirname, posix } from './tree'
 import { exists } from './util'
-import { staleSizes } from './sizes'
+import { settleSizes, staleSizes } from './sizes'
 import { changedInRepo, changedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
 import { followCwd } from './root'
 import { anchorAt } from './select'
@@ -107,7 +107,7 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
       ? await changedInRepo($, t.root, since, before, fresh.ignored)
       : { hits: since.os === 'win32' ? [] : await changedSince($, t.root, since, NO_REPO_DEPTH), gone: [] }
     const changed = [...found.hits, ...found.gone]
-    await staleSizes($, since.os === 'win32' || changed.length > STALE_LIMIT ? undefined : changed)
+    await settleSizes($, changed.slice(0, STALE_LIMIT))
     const hits = found.hits.filter(x => inside(t.root, x) && !underAny(x, ignored, t.root) && !isIgnored(t.root, x)).slice(0, FIND_LIMIT)
     await revealPaths($, hits)
     const loaded = await get($)

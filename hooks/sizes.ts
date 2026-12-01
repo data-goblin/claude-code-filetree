@@ -281,6 +281,15 @@ export function wantSizes($: EngineInterface, dirs: string[]): void {
   pumpSizes($)
 }
 
+export async function settleSizes($: EngineInterface, changed: string[]): Promise<void> {
+  metrics.locListed.clear()
+  metrics.dirTimes.clear()
+  for (const [d, n] of metrics.locCache) if (n >= 0) metrics.locCache.delete(d)
+  for (const [d, n] of metrics.fileCounts) if (n >= 0) metrics.fileCounts.delete(d)
+  await patch($, cur => ({ dirSizes: Object.fromEntries(Object.entries(cur.dirSizes).filter(([, n]) => n < 0)) }))
+  await staleSizes($, changed)
+}
+
 export async function staleSizes($: EngineInterface, paths?: string[]): Promise<void> {
   if (paths && !paths.length) return
   if (!paths) {

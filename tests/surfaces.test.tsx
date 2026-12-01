@@ -3597,6 +3597,29 @@ test('a Bash write rescans only the folders it touched, so a slow scan elsewhere
   await ui.unmount()
 })
 
+test('a Bash write too deep for the change scan still refreshes folder dates outside a repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const root = '/home/k'
+  let newest = 1_700_000_600
+  const clock = world(on, {
+    os: 'linux', env: { HOME: root }, cwd: root, top: '', status: '', numstat: '',
+    dirs: { [root]: [['proj', 'dir']], [`${root}/proj`]: [['a.ts', 'file']] },
+    newest: dir => `${newest} ${dir}\n`,
+    find: '',
+  }, [])
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  const date = async () => treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/proj`)?.right.map(x => x.t).join('')
+  expect(await date()).toContain(stamp(1_700_000_600_000))
+  newest = 1_700_900_000
+  await $.tool.call({ tool: 'Bash', command: 'echo x > proj/src/nested/deep/more/a.ts' })
+  await clock.advance(1_000)
+  await clock.settle()
+  expect(await date()).toContain(stamp(1_700_900_000_000))
+  await ui.unmount()
+})
+
 test('desktop jump mode keeps a keyboard zone with no matches, so Backspace and Esc still work, and no hotkeys compete for letters', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, {
