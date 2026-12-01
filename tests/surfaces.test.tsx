@@ -3569,6 +3569,34 @@ test('a folder date scan cut short by a write is redone, so the date still appea
   await ui.unmount()
 })
 
+test('a Bash write rescans only the folders it touched, so a slow scan elsewhere is not started over', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const ran: Ran = []
+  const root = '/home/k'
+  const clock = world(on, {
+    os: 'linux', env: { HOME: root }, cwd: root, top: '', status: '', numstat: '',
+    dirs: { [root]: [['big', 'dir'], ['proj', 'dir']], [`${root}/big`]: [['x', 'file']], [`${root}/proj`]: [['a.ts', 'file']] },
+    newest: dir => `1700000600 ${dir}\n`,
+    newestDelay: 5_000,
+    find: `${root}/proj/a.ts\0`,
+  }, ran)
+  const scans = (dir: string) => ran.filter(a => a[0] === 'sh' && (a[2] ?? '').includes('awk -v d=') && a[4] === dir).length
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.advance(200)
+  expect(scans(`${root}/big`)).toBe(1)
+  await $.tool.call({ tool: 'Bash', command: 'echo x > proj/a.ts' })
+  await clock.advance(200)
+  await $.tool.call({ tool: 'Bash', command: 'echo y > proj/a.ts' })
+  await clock.advance(12_000)
+  await clock.settle()
+  expect(scans(`${root}/big`)).toBe(1)
+  expect(scans(`${root}/proj`)).toBeGreaterThan(1)
+  const big = treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/big`)
+  expect(big?.right.map(x => x.t).join('')).toContain(stamp(1_700_000_600_000))
+  await ui.unmount()
+})
+
 test('desktop jump mode keeps a keyboard zone with no matches, so Backspace and Esc still work, and no hotkeys compete for letters', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, {

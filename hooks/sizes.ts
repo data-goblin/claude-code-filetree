@@ -15,6 +15,10 @@ let timeActive = 0
 const TIME_TRIES = 3
 let locActive = 0
 
+function epochOf(dir: string): string {
+  return `${metrics.sizeEpoch}:${metrics.dirEpoch.get(dir) ?? 0}`
+}
+
 export async function walkSize($: EngineInterface, dir: string): Promise<number> {
   let total = 0
   let seen = 0
@@ -54,12 +58,12 @@ async function dirSize($: EngineInterface, dir: string): Promise<number> {
 function pumpSizes($: EngineInterface): void {
   while (sizeActive < SIZE_JOBS && metrics.sizeQueue.length) {
     const dir = metrics.sizeQueue.shift() ?? ''
-    const epoch = metrics.sizeEpoch
+    const epoch = epochOf(dir)
     metrics.sizing.add(dir)
     sizeActive += 1
     void dirSize($, dir)
       .then(async bytes => {
-        if (epoch === metrics.sizeEpoch) return patch($, cur => (inside(cur.root, dir) ? { dirSizes: { ...cur.dirSizes, [dir]: bytes } } : {}))
+        if (epoch === epochOf(dir)) return patch($, cur => (inside(cur.root, dir) ? { dirSizes: { ...cur.dirSizes, [dir]: bytes } } : {}))
         const cur = await get($)
         if (cur.column === 'size' && inside(cur.root, dir) && !(dir in cur.dirSizes) && !metrics.sizeQueue.includes(dir)) metrics.sizeQueue.push(dir)
       })
@@ -86,12 +90,12 @@ export function takeLoc(files: Map<string, number>, dir: string, deep: boolean):
 function pumpLoc($: EngineInterface): void {
   while (locActive < SIZE_JOBS && metrics.locQueue.length) {
     const [dir, deep] = metrics.locQueue.shift() ?? ['', false]
-    const epoch = metrics.sizeEpoch
+    const epoch = epochOf(dir)
     const key = `${deep ? 'd' : 's'}${dir}`
     metrics.locBusy.add(key)
     locActive += 1
     const giveUp = () => {
-      if (epoch !== metrics.sizeEpoch) return
+      if (epoch !== epochOf(dir)) return
       if (deep && !metrics.locCache.has(dir)) metrics.locCache.set(dir, -1)
       metrics.locListed.add(dir)
       void $.ui.invalidate('ui.render')
@@ -101,13 +105,13 @@ function pumpLoc($: EngineInterface): void {
       const t = await get($)
       const argv = locArgv(dir, pruneArgs(t.root))
       const run = await $.process.run(deep ? argv : [argv[0] ?? 'find', argv[1] ?? scanFrom(dir), '-maxdepth', '1', ...argv.slice(2)], { timeoutMs: SIZE_TIMEOUT_MS })
-      if (epoch !== metrics.sizeEpoch) return
+      if (epoch !== epochOf(dir)) return
       takeLoc(parseLocIn(run.stdout, dir), dir, deep)
       metrics.locTries.delete(key)
       void $.ui.invalidate('ui.render')
     })()
       .catch(() => {
-        if (epoch !== metrics.sizeEpoch) return
+        if (epoch !== epochOf(dir)) return
         const tries = (metrics.locTries.get(key) ?? 0) + 1
         metrics.locTries.set(key, tries)
         if (tries < TIME_TRIES) {
@@ -119,7 +123,7 @@ function pumpLoc($: EngineInterface): void {
       .finally(() => {
         metrics.locBusy.delete(key)
         locActive -= 1
-        if (epoch !== metrics.sizeEpoch) {
+        if (epoch !== epochOf(dir)) {
           if (!(deep ? metrics.locCache.has(dir) : metrics.locListed.has(dir)) && !metrics.locQueue.some(([d, k]) => d === dir && k === deep)) metrics.locQueue.push([dir, deep])
           void $.ui.invalidate('ui.render')
         }
@@ -144,7 +148,7 @@ function takeCounts(text: string, dir: string): void {
 function pumpCounts($: EngineInterface): void {
   while (metrics.counting.size < SIZE_JOBS && metrics.countQueue.length) {
     const dir = metrics.countQueue.shift() ?? ''
-    const epoch = metrics.sizeEpoch
+    const epoch = epochOf(dir)
     metrics.counting.add(dir)
     void (async () => {
       if ((await osName($)) === 'win32') {
@@ -153,12 +157,12 @@ function pumpCounts($: EngineInterface): void {
       }
       const t = await get($)
       const run = await $.process.run(['find', scanFrom(dir), ...pruneArgs(t.root), '-type', 'f', '-print'], { timeoutMs: SIZE_TIMEOUT_MS })
-      if (epoch !== metrics.sizeEpoch) return
+      if (epoch !== epochOf(dir)) return
       takeCounts(run.stdout, dir)
       metrics.countTries.delete(dir)
     })()
       .catch(() => {
-        if (epoch !== metrics.sizeEpoch) return
+        if (epoch !== epochOf(dir)) return
         const tries = (metrics.countTries.get(dir) ?? 0) + 1
         metrics.countTries.set(dir, tries)
         if (tries < TIME_TRIES) metrics.countQueue.push(dir)
@@ -229,19 +233,19 @@ function pumpTimes($: EngineInterface): void {
   while (timeActive < SIZE_JOBS && metrics.timeQueue.length) {
     const [dir] = metrics.timeQueue.shift() ?? ['', 0]
     if (metrics.dirTimes.has(dir) || [...metrics.timing].some(w => inside(w, dir))) continue
-    const epoch = metrics.sizeEpoch
+    const epoch = epochOf(dir)
     timeActive += 1
     metrics.timing.add(dir)
     void (async () => {
       const t = await get($)
       const found = await newestUnder($, dir, pruneArgs(t.root))
-      if (epoch !== metrics.sizeEpoch) return
+      if (epoch !== epochOf(dir)) return
       for (const [d, ms] of found) metrics.dirTimes.set(d, [0, ms])
       metrics.timeTries.delete(dir)
       void $.ui.invalidate('ui.render')
     })()
       .catch(() => {
-        if (epoch !== metrics.sizeEpoch) return
+        if (epoch !== epochOf(dir)) return
         const tries = (metrics.timeTries.get(dir) ?? 0) + 1
         metrics.timeTries.set(dir, tries)
         if (tries < TIME_TRIES) {
@@ -254,7 +258,7 @@ function pumpTimes($: EngineInterface): void {
       .finally(() => {
         timeActive -= 1
         metrics.timing.delete(dir)
-        if (epoch !== metrics.sizeEpoch) {
+        if (epoch !== epochOf(dir)) {
           if (!metrics.dirTimes.has(dir) && !metrics.timeQueue.some(([d]) => d === dir)) metrics.timeQueue.push([dir, 0])
           void $.ui.invalidate('ui.render')
         }
@@ -278,23 +282,25 @@ export function wantSizes($: EngineInterface, dirs: string[]): void {
 }
 
 export async function staleSizes($: EngineInterface, paths?: string[]): Promise<void> {
-  metrics.sizeEpoch += 1
-  metrics.sizeQueue = []
-  metrics.locQueue = []
-  metrics.timeQueue = []
+  if (paths && !paths.length) return
   if (!paths) {
+    metrics.sizeEpoch += 1
+    metrics.dirEpoch.clear()
+    metrics.sizeQueue = []
+    metrics.locQueue = []
+    metrics.timeQueue = []
+    metrics.countQueue = []
     metrics.locCache.clear()
     metrics.locListed.clear()
     metrics.dirTimes.clear()
     metrics.timeFailed.clear()
     metrics.timeTries.clear()
     metrics.locTries.clear()
-  }
-  if (!paths) {
     metrics.fileCounts.clear()
     metrics.countTries.clear()
   }
-  metrics.countQueue = []
+  const busy = new Set([...metrics.sizing, ...metrics.timing, ...metrics.counting, ...[...metrics.locBusy].map(k => k.slice(1))])
+  for (const d of busy) if (paths?.some(p => inside(d, p) || inside(p, d))) metrics.dirEpoch.set(d, (metrics.dirEpoch.get(d) ?? 0) + 1)
   for (const p of paths ?? []) {
     metrics.locCache.delete(p)
     metrics.locListed.delete(p)
