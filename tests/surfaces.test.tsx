@@ -47,6 +47,7 @@ type World = {
   newestDelay?: number
   newestAbortOnce?: string[]
   locAbortOnce?: string[]
+  listFails?: Record<string, number>
   tops?: Record<string, string>
   real?: Record<string, string>
   grep?: string
@@ -105,6 +106,10 @@ function world(on: On, w: World, ran: Ran) {
     const path = norm(e.path)
     const bare = path.replace(/^[A-Za-z]:/, '')
     if (w.denied?.includes(bare)) return { deny: `EACCES: permission denied, scandir '${path}'` }
+    if (w.listFails?.[bare]) {
+      w.listFails[bare] -= 1
+      throw new Error(`EIO ${e.path}`)
+    }
     const kids = dirOf(path)
     if (!kids) throw new Error(`ENOENT ${e.path}`)
     const value = kids.map(([name, kind]) => ({ name, kind, size: 1, mtimeMs: w.mtimes?.[`${bare}/${name}`] ?? 1_700_000_000_000, isLink: w.links?.includes(`${bare}/${name}`) ?? false }))
@@ -3906,6 +3911,29 @@ test('a LOC scan that the engine aborts is retried, so the folder still shows it
   await clock.settle()
   const src = treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/src`)
   expect(src?.right.map(x => x.t).join('').trim()).toBe('10')
+  await ui.unmount()
+})
+
+test('on Windows outside a repo a Bash write gives a folder whose date scan gave up fresh tries', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const root = 'C:/Users/k/proj'
+  const clock = world(on, {
+    os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\k' }, cwd: root, top: '', status: '', numstat: '',
+    dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.ts', 'file']] },
+    mtimes: { [`/Users/k/proj/src/a.ts`]: 1_700_000_600_000 },
+    listFails: { '/Users/k/proj/src': 3 },
+  }, [])
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  await clock.advance(1_000)
+  await clock.settle()
+  const date = async () => treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/src`)?.right.map(x => x.t).join('')
+  expect(await date()).not.toContain(stamp(1_700_000_600_000))
+  await $.tool.call({ tool: 'Bash', command: 'echo x > src/a.ts' })
+  await clock.advance(1_000)
+  await clock.settle()
+  expect(await date()).toContain(stamp(1_700_000_600_000))
   await ui.unmount()
 })
 
