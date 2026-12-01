@@ -318,6 +318,10 @@ export async function staleSizes($: EngineInterface, paths?: string[]): Promise<
     for (let d = p, prev = ''; d !== prev; prev = d, d = dirname(d)) {
       metrics.dirTimes.delete(d)
       metrics.timeFailed.delete(d)
+      metrics.timeTries.delete(d)
+      metrics.countTries.delete(d)
+      metrics.locTries.delete(`d${d}`)
+      metrics.locTries.delete(`s${d}`)
     }
     for (const d of [...metrics.dirTimes.keys()]) if (inside(p, d)) metrics.dirTimes.delete(d)
     for (let d = dirname(p), prev = p; d !== prev; prev = d, d = dirname(d)) {
