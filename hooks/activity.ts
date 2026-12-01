@@ -6,7 +6,7 @@ import { get, patch } from './store'
 import { BRANCH_ROW } from './consts'
 import { ancestorsOf, join, inside, underAny, dirname, posix } from './tree'
 import { exists } from './util'
-import { staleSizes } from './sizes'
+import { settleSizes, staleSizes } from './sizes'
 import { changedInRepo, changedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
 import { followCwd } from './root'
 import { anchorAt } from './select'
@@ -18,6 +18,7 @@ import { markStale } from './scans'
 const FLASH_MS = 2700
 const NO_REPO_DEPTH = 4
 const FIND_LIMIT = 200
+const STALE_LIMIT = 2_000
 const READ_REVEAL_LIMIT = 12
 const COLLAPSE_MS = 10_000
 let scanning: Promise<void> | null = null
@@ -97,10 +98,7 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
   else if (!t.top && (await exists($, join(t.root, '.git')))) await detectRepo($)
   const probed = await get($)
   if (probed.top && (writes || probed.top !== t.top)) await refreshGit($)
-  if (writes) {
-    tree.searchIndex = null
-    await staleSizes($)
-  }
+  if (writes) tree.searchIndex = null
   const fresh = await get($)
   const ignored = new Set(fresh.ignored)
   const tones: Record<string, string> = {}
@@ -108,6 +106,9 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
     const found = fresh.top
       ? await changedInRepo($, t.root, since, before, fresh.ignored)
       : { hits: since.os === 'win32' ? [] : await changedSince($, t.root, since, NO_REPO_DEPTH), gone: [] }
+    const changed = [...found.hits, ...found.gone]
+    if (!fresh.top && since.os === 'win32') await staleSizes($)
+    else await settleSizes($, changed.slice(0, STALE_LIMIT))
     const hits = found.hits.filter(x => inside(t.root, x) && !underAny(x, ignored, t.root) && !isIgnored(t.root, x)).slice(0, FIND_LIMIT)
     await revealPaths($, hits)
     const loaded = await get($)
