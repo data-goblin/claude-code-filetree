@@ -107,7 +107,8 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
       ? await changedInRepo($, t.root, since, before, fresh.ignored)
       : { hits: since.os === 'win32' ? [] : await changedSince($, t.root, since, NO_REPO_DEPTH), gone: [] }
     const changed = [...found.hits, ...found.gone]
-    await settleSizes($, changed.slice(0, STALE_LIMIT))
+    if (!fresh.top && since.os === 'win32') await staleSizes($)
+    else await settleSizes($, changed.slice(0, STALE_LIMIT))
     const hits = found.hits.filter(x => inside(t.root, x) && !underAny(x, ignored, t.root) && !isIgnored(t.root, x)).slice(0, FIND_LIMIT)
     await revealPaths($, hits)
     const loaded = await get($)
