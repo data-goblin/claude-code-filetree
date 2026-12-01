@@ -61,7 +61,7 @@ An install fails with `Unrecognized key: "options"` on Claude Code older than 2.
 
 ## Features
 
-- File tree of the cwd or a pinned folder, with Git, size, line count and date columns ([tree](docs/tree.md))
+- File tree of the cwd or a pinned folder, with Git, size, line count and date columns; a folder too big to scan stays blank until something in it changes ([tree](docs/tree.md))
 - Collapse all, and expand all up to three levels deep ([tree](docs/tree.md))
 - Symlink arrows, a brain on agent instruction files, and Nerd Font, plain or text glyphs ([tree](docs/tree.md))
 - Search by name across unopened folders, by case or regular expression, scoped to one folder ([search](docs/search.md))
