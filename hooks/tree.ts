@@ -446,8 +446,6 @@ export function ageWords(ms: number, now: number, full: string = stamp(ms)): str
   return full
 }
 
-export const ageText = (ms: number, now: number, style: AgeStyle, full: string): string => (style === 'words' ? ageWords(ms, now, full) : age(ms, now))
-
 export function humanSize(bytes: number, pad: string): string {
   if (bytes < 0) return '?'
   if (bytes < 1024) return `${bytes} B${pad}`
