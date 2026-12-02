@@ -6,7 +6,7 @@ import type { FileNode } from '../types'
 import { settings, metrics, linking } from './state'
 import type { Seg, RowSpec } from './rows'
 import { formatLoc, counted } from './loc'
-import { humanSize, age, stamp, underAny, dirname, relative, matchSpans, highlight } from './tree'
+import { humanSize, age, ageWords, stamp, underAny, dirname, relative, matchSpans, highlight } from './tree'
 import { classifyLink } from './links'
 import { CHEVRON_OPEN, CHEVRON_CLOSED, GUARD, isMemory, BRAIN, fileIcon } from './icons'
 import { clean } from './util'
@@ -15,6 +15,13 @@ const NAME_MIN = 10
 export const COLS = ['+', '-', '?', 'M', 'D', 'metric'] as const
 export const GIT_COLS = ['+', '-', '?', 'M', 'D'] as const
 export type Col = (typeof COLS)[number]
+
+export function whenText(ms: number, now: number): string {
+  if (!ms) return ''
+  const exact = () => stamp(ms, settings.dateSetting, settings.clock)
+  if (!settings.showAge) return exact()
+  return settings.ageStyle === 'words' ? ageWords(ms, now, exact) : age(ms, now)
+}
 
 export function gridOf($: EngineInterface, c: Look & Layout & Toolbar) {
   const { t, unicode, desk, theme, rows, gitColors, addColor, delColor, warnColor, guarded, now, bright, dimmed, ignored, untracked, width, inSet, grepping, pinned, shown, drawn, totals } = c
@@ -47,7 +54,7 @@ export function gridOf($: EngineInterface, c: Look & Layout & Toolbar) {
           ? humanSize(n.size, sizePad)
           : ''
       : n.kind === 'file' || n.kind === 'dir'
-        ? (when => (when ? (settings.showAge ? age(when, now) : stamp(when, settings.dateSetting, settings.clock)) : ''))(n.kind === 'dir' ? (metrics.dirTimes.get(n.id)?.[1] ?? 0) : n.mtime)
+        ? whenText(n.kind === 'dir' ? (metrics.dirTimes.get(n.id)?.[1] ?? 0) : n.mtime, now)
         : ''
     const counts = n.kind === 'dir' ? t.counts[n.id] : undefined
     const cells: Partial<Record<Col, Seg>> = {}
