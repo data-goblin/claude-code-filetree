@@ -18,8 +18,8 @@ export type Col = (typeof COLS)[number]
 
 export function whenText(ms: number, now: number): string {
   if (!ms) return ''
-  const exact = stamp(ms, settings.dateSetting, settings.clock)
-  if (!settings.showAge) return exact
+  const exact = () => stamp(ms, settings.dateSetting, settings.clock)
+  if (!settings.showAge) return exact()
   return settings.ageStyle === 'words' ? ageWords(ms, now, exact) : age(ms, now)
 }
 

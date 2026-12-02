@@ -51,11 +51,11 @@ test('ageWords counts days, weeks and months, and writes the exact date and time
   expect(ago(60 * DAY)).toBe('2 months ago')
   expect(ago(89 * DAY)).toBe('2 months ago')
   expect(ago(100 * DAY)).toBe(stamp(at - 100 * DAY))
-  expect(ageWords(at - 200 * DAY, at, 'EXACT')).toBe('EXACT')
+  expect(ageWords(at - 200 * DAY, at, () => 'EXACT')).toBe('EXACT')
 })
 
 test('ageWords leaves the exact time for a time in the future past a minute of clock skew, and writes nothing for no time', () => {
   expect(ageWords(at + 30_000, at)).toBe('just now')
-  expect(ageWords(at + 5 * MIN, at, 'EXACT')).toBe('EXACT')
+  expect(ageWords(at + 5 * MIN, at, () => 'EXACT')).toBe('EXACT')
   expect(ageWords(0, at)).toBe('')
 })

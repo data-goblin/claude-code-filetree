@@ -430,10 +430,10 @@ function calendarDays(ms: number, now: number): number {
   return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86_400_000)
 }
 
-export function ageWords(ms: number, now: number, full: string = stamp(ms)): string {
+export function ageWords(ms: number, now: number, full: () => string = () => stamp(ms)): string {
   if (!ms) return ''
   const s = Math.floor((now - ms) / 1000)
-  if (s < -60) return full
+  if (s < -60) return full()
   if (s < 60) return 'just now'
   if (s < 3600) return plural(Math.floor(s / 60), 'minute')
   const days = calendarDays(ms, now)
@@ -442,7 +442,7 @@ export function ageWords(ms: number, now: number, full: string = stamp(ms)): str
   if (days < 7) return plural(days, 'day')
   if (days < 30) return plural(Math.floor(days / 7), 'week')
   if (days < 90) return plural(Math.floor(days / 30), 'month')
-  return full
+  return full()
 }
 
 export function humanSize(bytes: number, pad: string): string {
