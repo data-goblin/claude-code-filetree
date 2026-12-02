@@ -434,8 +434,7 @@ export function ageWords(ms: number, now: number, full: string = stamp(ms)): str
   if (!ms) return ''
   const s = Math.floor((now - ms) / 1000)
   if (s < -60) return full
-  if (s < 5) return 'just now'
-  if (s < 60) return plural(s, 'second')
+  if (s < 60) return 'just now'
   if (s < 3600) return plural(Math.floor(s / 60), 'minute')
   const days = calendarDays(ms, now)
   if (s < 6 * 3600 || days === 0) return plural(Math.floor(s / 3600), 'hour')

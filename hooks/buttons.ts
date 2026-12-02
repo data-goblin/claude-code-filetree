@@ -29,12 +29,11 @@ async function settleCollapse($: EngineInterface): Promise<void> {
 }
 
 const AGE_TICK_MS = 60_000
-const AGE_WORDS_TICK_MS = 10_000
 let ageTick: Timer | null = null
 
 export function syncAgeTick($: EngineInterface): void {
   ageTick?.cancel()
-  ageTick = settings.showAge ? $.clock.every(settings.ageStyle === 'words' ? AGE_WORDS_TICK_MS : AGE_TICK_MS, () => $.ui.invalidate('ui.render')) : null
+  ageTick = settings.showAge ? $.clock.every(AGE_TICK_MS, () => $.ui.invalidate('ui.render')) : null
 }
 
 const COLUMNS = ['date', 'age', 'size', 'loc', 'files'] as const

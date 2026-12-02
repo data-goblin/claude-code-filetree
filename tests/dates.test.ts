@@ -19,11 +19,10 @@ const MIN = 60_000
 const HOUR = 3_600_000
 const DAY = 86_400_000
 
-test('ageWords reads in words: just now, seconds, minutes and hours, with singular units', () => {
+test('ageWords reads in words: just now under a minute, then minutes and hours, with singular units', () => {
   expect(ago(0)).toBe('just now')
   expect(ago(4_000)).toBe('just now')
-  expect(ago(5_000)).toBe('5 seconds ago')
-  expect(ago(59_000)).toBe('59 seconds ago')
+  expect(ago(59_000)).toBe('just now')
   expect(ago(MIN)).toBe('1 minute ago')
   expect(ago(12 * MIN)).toBe('12 minutes ago')
   expect(ago(59 * MIN)).toBe('59 minutes ago')
