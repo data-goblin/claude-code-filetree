@@ -2,6 +2,8 @@ import type { FileNode } from '../types'
 
 import { isMemory } from './icons'
 import { type Rgb, ratio, rgbOf } from './pixmap'
+import { DESK_TINTS } from './tints'
+import { MATERIAL_EXTS, MATERIAL_ICONS, MATERIAL_LIGHT_EXTS, MATERIAL_LIGHT_NAMES, MATERIAL_NAMES } from './material'
 
 const NS = 'http://www.w3.org/2000/svg'
 
@@ -72,6 +74,8 @@ export const ICONS = {
 } as const
 
 export type IconName = keyof typeof ICONS
+export type Material = { readonly dark: string; readonly light: string; readonly dim?: boolean }
+export type Icon = IconName | Material
 
 const FILLED: ReadonlySet<IconName> = new Set(['folder'])
 const SOLID: ReadonlySet<IconName> = new Set(['clawd'])
@@ -128,11 +132,23 @@ const EXT_GROUPS: [IconName, string][] = [
 
 const EXTS: Record<string, IconName> = Object.fromEntries(EXT_GROUPS.flatMap(([icon, list]) => list.split(' ').map(ext => [ext, icon])))
 
-export function nodeIcon(n: FileNode, isRepo: boolean): IconName {
+function suffixes(lower: string): string[] {
+  const out: string[] = []
+  for (let i = lower.indexOf('.'); i >= 0; i = lower.indexOf('.', i + 1)) out.push(lower.slice(i + 1))
+  return out
+}
+
+function material(lower: string, names: Record<string, string>, exts: Record<string, string>): string | undefined {
+  return names[lower] ?? MATERIAL_NAMES[lower] ?? suffixes(lower).map(s => exts[s] ?? MATERIAL_EXTS[s]).find(Boolean)
+}
+
+export function nodeIcon(n: FileNode, isRepo: boolean): Icon {
   if (n.kind === 'dir') return isRepo ? 'folder-git' : n.hidden ? 'folder-line' : 'folder'
   if (n.kind === 'link') return 'file-link'
   if (isMemory(n)) return 'brain'
   const lower = n.name.toLowerCase()
+  const dark = material(lower, {}, {})
+  if (dark) return { dark, light: material(lower, MATERIAL_LIGHT_NAMES, MATERIAL_LIGHT_EXTS) ?? dark }
   const named = NAMES[lower]
   if (named) return named
   const dot = lower.lastIndexOf('.')
@@ -163,12 +179,9 @@ export const DESK = {
   muted: '#85858c',
   guide: '#808080',
   urgent: '#e5484d',
-  selection: '#80808066',
-  hover: '#8080801f',
-  field: '#8080801a',
+  ...DESK_TINTS,
   edge: '#80808040',
   toolOn: '#3b82f633',
-  cursor: '#4b8ef01f',
   addBg: '#3fb9502e',
   delBg: '#ef53502e',
 } as const
@@ -224,6 +237,20 @@ const glyph = (name: IconName, color: string, x: number, y: number, size: number
 const frame = (w: number, h: number, body: string): string =>
   `<svg xmlns="${NS}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
 
+const vars = (colors: string) => (colors ? colors.split(' ').map((c, i) => `--c${i}:${c}`).join(';') : '')
+
+function materialGlyph(m: Material, x: number, y: number, size: number): string {
+  const [dark, , darkOnLight = ''] = MATERIAL_ICONS[m.dark] ?? []
+  const [light, , lightOnLight = ''] = MATERIAL_ICONS[m.light] ?? []
+  if (!dark || !light) return ''
+  const place = (svg: string, cls: string) => svg.replace('<svg', `<svg class="${cls}" x="${x}" y="${y}" width="${size}" height="${size}"${m.dim ? ' opacity="0.55"' : ''}`)
+  const LIGHT = '@media (prefers-color-scheme: light)'
+  if (m.dark === m.light) return `<style>${LIGHT}{.d{${vars(darkOnLight)}}}</style>${place(dark, 'd')}`
+  return `<style>.l{display:none}${LIGHT}{.d{display:none}.l{display:inline;${vars(lightOnLight)}}}</style>${place(dark, 'd')}${place(light, 'l')}`
+}
+
+const picture = (icon: Icon, color: string, x: number, y: number, size: number) => (typeof icon === 'string' ? glyph(icon, color, x, y, size) : materialGlyph(icon, x, y, size))
+
 export function iconSvg(name: IconName, color: string, size = 16): string {
   return frame(size, size, glyph(name, color, 0, 0, size))
 }
@@ -239,12 +266,12 @@ export const GAP_PX = 6
 export const CHEVRON_PX = 9
 export const STEP_PX = 16
 
-export function rowSvg(depth: number, chevron: 'open' | 'closed' | null, icon: IconName | null, color: string, chevronColor: string = DESK.muted, gap: number = GAP_PX): string {
+export function rowSvg(depth: number, chevron: 'open' | 'closed' | null, icon: Icon | null, color: string, chevronColor: string = DESK.muted, gap: number = GAP_PX): string {
   const w = depth * STEP_PX + STEP_PX * 2 + gap
   const guides = Array.from({ length: depth }, (_, i) => `<rect x="${i * STEP_PX + 7.5}" y="0" width="1" height="${ROW_PX}" fill="${DESK.guide}" fill-opacity="0.35" stroke="none"/>`).join('')
   const x = depth * STEP_PX
   const chev = chevron ? glyph(chevron === 'open' ? 'chevron-down' : 'chevron-right', chevronColor, x + (STEP_PX - CHEVRON_PX) / 2, (ROW_PX - CHEVRON_PX) / 2, CHEVRON_PX, 3.2) : ''
-  const pic = icon ? glyph(icon, color, x + STEP_PX, (ROW_PX - 16) / 2, 16) : ''
+  const pic = icon ? picture(icon, color, x + STEP_PX, (ROW_PX - 16) / 2, 16) : ''
   return frame(w, ROW_PX, guides + chev + pic)
 }
 

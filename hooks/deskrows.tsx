@@ -24,7 +24,8 @@ export function deskRowsOf(c: Look & Layout & Grid & Columns & Specs) {
   const deskRow = (p: ReturnType<typeof rowParts>, deskShimmer: boolean) => {
     const r = p.r
     const n = p.n
-    const icon = p.isGuard ? 'x' : nodeIcon(n, p.isRepo)
+    const picked = p.isGuard ? 'x' : nodeIcon(n, p.isRepo)
+    const icon = typeof picked === 'object' && (p.isIgnored || n.hidden) ? { ...picked, dim: true } : picked
     const tone = tones[p.tone]
     const iconInk = p.lit ? (tone?.solid ?? accentInk) : p.isGuard ? ink(theme.urgent, DESK.urgent) : ink(p.iconColor, n.kind === 'dir' ? accentInk : mutedInk)
     const strike = p.status === 'D' && n.kind !== 'dir'

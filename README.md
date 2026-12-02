@@ -64,6 +64,7 @@ An install fails with `Unrecognized key: "options"` on Claude Code older than 2.
 - File tree of the cwd or a pinned folder, with Git, size, line count and date columns ([tree](docs/tree.md))
 - Collapse all, and expand all up to three levels deep ([tree](docs/tree.md))
 - Symlink arrows, a brain on agent instruction files, and Nerd Font, plain or text glyphs ([tree](docs/tree.md))
+- File type icons from Material Icon Theme in the Desktop app, in colors that stay readable in light and dark mode ([tree](docs/tree.md))
 - Search by name across unopened folders, by case or regular expression, scoped to one folder ([search](docs/search.md))
 - Search inside files with `git grep` or `grep -r`, and open a match at its line ([search](docs/search.md))
 - Jump to any folder zoxide style with `z` ([search](docs/search.md))
@@ -187,8 +188,10 @@ git config core.hooksPath .githooks
 
 The same checks run on macOS, Windows and Linux in CI on every push that touches the plugin.
 
+`hooks/material.ts` is generated; never edit it by hand. `bun scripts/material.ts` downloads the pinned Material Icon Theme release from npm, checks its integrity, and writes the file and the theme's license again; to move to a newer release, change `VERSION` and `INTEGRITY` in the script first.
+
 ## License
 
-[MIT](LICENSE). The treemap labels use glyphs from [Terminus Font](https://terminus-font.sourceforge.net/) by Dimitar Zhekov (Lat2-Terminus16, SIL Open Font License 1.1).
+[MIT](LICENSE). The treemap labels use glyphs from [Terminus Font](https://terminus-font.sourceforge.net/) by Dimitar Zhekov (Lat2-Terminus16, SIL Open Font License 1.1). The Desktop file icons come from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) 5.40.0 by Material Extensions ([MIT](third-party/material-icon-theme/LICENSE)).
 
 *This project is inspired by my Omarchy app [FileBlade](https://github.com/data-goblin/fileblade)*

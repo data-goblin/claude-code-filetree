@@ -44,6 +44,7 @@ pull request credits them even when the code that shipped was rewritten.
 
 - Dropping the classic and prompt.attachment hooks that Team and Enterprise sessions skip: [@Liquidmasl](https://github.com/Liquidmasl) ([#27](https://github.com/data-goblin/claude-code-filetree/issues/27))
 - The report that the Desktop pane drew nothing, which led to the 0.6.0 Desktop redesign: [@vitalized](https://github.com/vitalized) ([#41](https://github.com/data-goblin/claude-code-filetree/issues/41))
+- File type icons from Material Icon Theme in the Desktop pane, picked by file name and then the longest suffix: [@MiguelDiLalla](https://github.com/MiguelDiLalla) ([#90](https://github.com/data-goblin/claude-code-filetree/issues/90))
 
 ## Bug reports
 
