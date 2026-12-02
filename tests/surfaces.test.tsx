@@ -47,6 +47,7 @@ type World = {
   newestDelay?: number
   newestAbortOnce?: string[]
   locAbortOnce?: string[]
+  listFails?: Record<string, number>
   tops?: Record<string, string>
   real?: Record<string, string>
   grep?: string
@@ -105,6 +106,10 @@ function world(on: On, w: World, ran: Ran) {
     const path = norm(e.path)
     const bare = path.replace(/^[A-Za-z]:/, '')
     if (w.denied?.includes(bare)) return { deny: `EACCES: permission denied, scandir '${path}'` }
+    if (w.listFails?.[bare]) {
+      w.listFails[bare] -= 1
+      throw new Error(`EIO ${e.path}`)
+    }
     const kids = dirOf(path)
     if (!kids) throw new Error(`ENOENT ${e.path}`)
     const value = kids.map(([name, kind]) => ({ name, kind, size: 1, mtimeMs: w.mtimes?.[`${bare}/${name}`] ?? 1_700_000_000_000, isLink: w.links?.includes(`${bare}/${name}`) ?? false }))
@@ -3661,6 +3666,79 @@ test('a folder date scan cut short by a write is redone, so the date still appea
   await ui.unmount()
 })
 
+test('a Bash write rescans only the folders it touched, so a slow scan elsewhere is not started over', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const ran: Ran = []
+  const root = '/home/k'
+  const clock = world(on, {
+    os: 'linux', env: { HOME: root }, cwd: root, top: '', status: '', numstat: '',
+    dirs: { [root]: [['big', 'dir'], ['proj', 'dir']], [`${root}/big`]: [['x', 'file']], [`${root}/proj`]: [['a.ts', 'file']] },
+    newest: dir => `1700000600 ${dir}\n`,
+    newestDelay: 5_000,
+    find: `${root}/proj/a.ts\0`,
+  }, ran)
+  const scans = (dir: string) => ran.filter(a => a[0] === 'sh' && (a[2] ?? '').includes('awk -v d=') && a[4] === dir).length
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.advance(200)
+  expect(scans(`${root}/big`)).toBe(1)
+  await $.tool.call({ tool: 'Bash', command: 'echo x > proj/a.ts' })
+  await clock.advance(200)
+  await $.tool.call({ tool: 'Bash', command: 'echo y > proj/a.ts' })
+  await clock.advance(12_000)
+  await clock.settle()
+  expect(scans(`${root}/big`)).toBe(1)
+  expect(scans(`${root}/proj`)).toBeGreaterThan(1)
+  const big = treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/big`)
+  expect(big?.right.map(x => x.t).join('')).toContain(stamp(1_700_000_600_000))
+  await ui.unmount()
+})
+
+test('a Bash write too deep for the change scan still refreshes folder dates outside a repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const root = '/home/k'
+  let newest = 1_700_000_600
+  const clock = world(on, {
+    os: 'linux', env: { HOME: root }, cwd: root, top: '', status: '', numstat: '',
+    dirs: { [root]: [['proj', 'dir']], [`${root}/proj`]: [['a.ts', 'file']] },
+    newest: dir => `${newest} ${dir}\n`,
+    find: '',
+  }, [])
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  const date = async () => treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/proj`)?.right.map(x => x.t).join('')
+  expect(await date()).toContain(stamp(1_700_000_600_000))
+  newest = 1_700_900_000
+  await $.tool.call({ tool: 'Bash', command: 'echo x > proj/src/nested/deep/more/a.ts' })
+  await clock.advance(1_000)
+  await clock.settle()
+  expect(await date()).toContain(stamp(1_700_900_000_000))
+  await ui.unmount()
+})
+
+test('a Bash write inside a folder whose date scan gave up gives it three fresh tries', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const root = '/home/k'
+  const clock = world(on, {
+    os: 'linux', env: { HOME: root }, cwd: root, top: '', status: '', numstat: '',
+    dirs: { [root]: [['proj', 'dir']], [`${root}/proj`]: [['a.ts', 'file']] },
+    newest: dir => `1700000600 ${dir}\n`,
+    newestAbortOnce: [`${root}/proj`, `${root}/proj`, `${root}/proj`, `${root}/proj`],
+    find: `${root}/proj/a.ts\0`,
+  }, [])
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  const date = async () => treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/proj`)?.right.map(x => x.t).join('')
+  expect(await date()).not.toContain(stamp(1_700_000_600_000))
+  await $.tool.call({ tool: 'Bash', command: 'echo x > proj/a.ts' })
+  await clock.advance(1_000)
+  await clock.settle()
+  expect(await date()).toContain(stamp(1_700_000_600_000))
+  await ui.unmount()
+})
+
 test('desktop jump mode keeps a keyboard zone with no matches, so Backspace and Esc still work, and no hotkeys compete for letters', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, {
@@ -3925,6 +4003,29 @@ test('a LOC scan that the engine aborts is retried, so the folder still shows it
   await clock.settle()
   const src = treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/src`)
   expect(src?.right.map(x => x.t).join('').trim()).toBe('10')
+  await ui.unmount()
+})
+
+test('on Windows outside a repo a Bash write gives a folder whose date scan gave up fresh tries', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const root = 'C:/Users/k/proj'
+  const clock = world(on, {
+    os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\k' }, cwd: root, top: '', status: '', numstat: '',
+    dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.ts', 'file']] },
+    mtimes: { [`/Users/k/proj/src/a.ts`]: 1_700_000_600_000 },
+    listFails: { '/Users/k/proj/src': 3 },
+  }, [])
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  await clock.advance(1_000)
+  await clock.settle()
+  const date = async () => treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/src`)?.right.map(x => x.t).join('')
+  expect(await date()).not.toContain(stamp(1_700_000_600_000))
+  await $.tool.call({ tool: 'Bash', command: 'echo x > src/a.ts' })
+  await clock.advance(1_000)
+  await clock.settle()
+  expect(await date()).toContain(stamp(1_700_000_600_000))
   await ui.unmount()
 })
 

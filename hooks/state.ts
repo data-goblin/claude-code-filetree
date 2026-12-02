@@ -321,6 +321,7 @@ export const mapping: Mapping = {
 
 type Metrics = {
   sizeEpoch: number
+  dirEpoch: Map<string, number>
   timeQueue: [string, number][]
   timing: Set<string>
   timeFailed: Set<string>
@@ -341,6 +342,7 @@ type Metrics = {
 
 export const metrics: Metrics = {
   sizeEpoch: 0,
+  dirEpoch: new Map<string, number>(),
   timeQueue: [],
   timing: new Set<string>(),
   timeFailed: new Set<string>(),
