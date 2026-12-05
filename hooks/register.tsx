@@ -16,7 +16,7 @@ import { readConfig, isButtonKey, syncAgeTick } from './buttons'
 import { watchTree, sinceNow } from './listing'
 import { type Job, gitChanged, headOf, type Pending, startGit, finishGit, failAll, bashOutputOf, outcomes, proven, sync, settleBackground } from './gitstate'
 import { scheduleScan, touched, reveal } from './activity'
-import { reset, followCwd, settleRoot, applyStart } from './root'
+import { reset, followCwd, settleRoot, applyStart, startRoot, homeRoot } from './root'
 import { picks } from './select'
 import { grepOn } from './grep'
 import { scrollSplit, scrollPreview } from './preview'
@@ -76,8 +76,8 @@ export const register: Register = (on, options) => {
       if (t.flashOn) await patch($, () => ({ flash: [], flashDim: [], flashOn: false, flashTones: {} }))
       if (t.preview) await patch($, () => ({ preview: '', previewTop: 0 }))
       await setActivities($, cur => cur.map(a => (a.state === 'running' ? { ...a, state: 'failed', label: `${a.kind} interrupted` } : a)))
-      const cwd = await cwdOf($)
-      const shown = !t.root || t.nodes.length === 0 || (tree.follow && t.root !== cwd) ? reset($, cwd, false, ready) : ready.then(() => (settings.noDock ? undefined : openPane($, t.root)))
+      const start = await startRoot($)
+      const shown = !t.root || t.nodes.length === 0 || t.root !== start ? reset($, start, false, ready) : ready.then(() => (settings.noDock ? undefined : openPane($, t.root)))
       await ready
       syncAgeTick($)
       gitPoll?.cancel()
@@ -109,9 +109,8 @@ export const register: Register = (on, options) => {
     if (terminal && e.presentation.columns < 110) return { text: 'filetree shows in the sidebar, which needs a terminal at least 110 columns wide. Widen it, then run /filetree.' }
     settings.noDock = false
     const arg = given === 'open' ? '' : given
-    const cwd = await cwdOf($)
-    tree.follow = !arg
-    const root = arg ? resolve(cwd, arg, machine.home) : cwd
+    const root = arg ? resolve(await cwdOf($), arg, machine.home) : await homeRoot($)
+    if (arg) tree.follow = tree.pinned = false
     await reset($, root, settings.focusOnOpen || given !== '' || mine?.isPlaced === true)
     return { text: `File tree on ${shortPath(root)}${tree.follow ? ' (moves with the cwd)' : ''}.` }
   })

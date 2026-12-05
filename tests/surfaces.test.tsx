@@ -4152,6 +4152,46 @@ test('Follow work with Jump moves Claude set to tree: the tree moves to the busy
   await ui.unmount()
 })
 
+test('Follow work with a Pinned root: two edits in another repo move Claude there with /cd, and the tree stays on the pin', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/a/src' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, root, edits } = await workSession($, on, WORK_WORLD(a, b), ran)
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await edits(b)
+  expect(ran).toContainEqual(['cd', b])
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await ui.unmount()
+})
+
+test('Follow work with a Pinned root and Jump moves Claude set to tree: neither Claude nor the tree moves', { timeoutMs: 20_000, options: { glyphs: 'plain', jump: 'tree', root: '/home/k/a/src' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, root, edits, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  for (let i = 0; i < 3; i++) { await edits(b); await clock.advance(20_000) }
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await ui.unmount()
+})
+
+test('a relative Pinned root resolves once: after /cd, a bare /filetree hides and shows the tree where it was', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '..' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const w = WORK_WORLD(a, b)
+  w.dirs['/home/k'] = [['a', 'dir'], ['b', 'dir']]
+  const ran: Ran = []
+  const { ui, root, clock } = await workSession($, on, w, ran)
+  expect(await root()).toBe('/home/k/a')
+  w.cwd = `${a}/src`
+  await $.tool.call({ tool: 'Bash', command: `cd ${a}/src` })
+  await clock.advance(500)
+  await clock.settle()
+  await $.command.run(fullscreen(''))
+  await clock.settle()
+  await $.command.run(fullscreen(''))
+  await clock.settle()
+  expect(await root()).toBe('/home/k/a')
+  await ui.unmount()
+})
+
 test('Follow work on Windows: edits under another drive-letter repo count as work and move Claude there', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const a = 'C:/Users/k/a', b = 'C:/Users/k/b'
   const ran: Ran = []
