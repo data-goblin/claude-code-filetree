@@ -107,6 +107,7 @@ Jump moves Claude: tree and Claude | tree
 Right-click copies: relative | absolute
 Follow work:      on | off
 Open at start:    on | off
+Pinned root:      empty | a folder path
 Focus on open:    on | off
 Right column:     date | age | size | loc | files
 Date format:      year-month-day | day-month | month-day

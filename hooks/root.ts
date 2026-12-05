@@ -1,14 +1,15 @@
 import type { EngineInterface } from 'claude-code'
 import { get, put } from './store'
-import { flashing, metrics, ui, marking, linking, tree, settings, zjump } from './state'
+import { flashing, metrics, ui, marking, linking, tree, settings, zjump, machine } from './state'
 import { clearAutoCollapse } from './activity'
 import { emptyTree } from './tree'
 import { loadDirs } from './listing'
 import { detectRepo, refreshGit } from './gitstate'
 import { PANE } from './consts'
-import { cwdOf, openPane } from './util'
+import { cwdOf, openPane, shortPath } from './util'
 import { grepClear } from './grep'
 import { jumpClose, recordVisit } from './jump'
+import { resolve } from './git'
 
 let lastRoot = ''
 
@@ -68,8 +69,27 @@ export async function applyStart($: EngineInterface): Promise<void> {
   if (t.root) await openPane($, t.root)
 }
 
+let pinWarned = ''
+
+export function pinnedRoot(cwd: string, home: string): string {
+  return settings.pinnedRoot ? resolve(cwd, settings.pinnedRoot, home) : ''
+}
+
+export async function startRoot($: EngineInterface): Promise<string> {
+  const cwd = await cwdOf($)
+  const pin = pinnedRoot(cwd, machine.home)
+  const dir = pin !== '' && (await $.fs.stat(pin).catch(() => undefined))?.kind === 'dir'
+  if (pin && !dir && pinWarned !== pin) {
+    pinWarned = pin
+    void $.ui.toast(`filetree: Pinned root ${shortPath(pin)} is not a folder; showing the working directory`)
+  }
+  tree.follow = !dir
+  if (dir) lastRoot = pin
+  return dir ? pin : cwd
+}
+
 export async function settleRoot($: EngineInterface): Promise<void> {
-  const root = tree.follow || !lastRoot ? await cwdOf($) : lastRoot
+  const root = tree.follow || !lastRoot ? await startRoot($) : lastRoot
   const t = await get($)
   if (t.root !== root || t.nodes.length === 0) await reset($, root)
 }

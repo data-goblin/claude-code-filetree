@@ -52,6 +52,7 @@ type Settings = {
   shortcutsSetting: 'auto' | 'always' | 'off'
   treemapSetting: 'auto' | 'image' | 'cells' | 'off'
   noDock: boolean
+  pinnedRoot: string
 }
 
 export const settings: Settings = {
@@ -89,6 +90,7 @@ export const settings: Settings = {
   shortcutsSetting: 'auto',
   treemapSetting: 'auto',
   noDock: false,
+  pinnedRoot: '',
 }
 
 type Machine = {
