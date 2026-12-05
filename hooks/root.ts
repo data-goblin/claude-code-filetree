@@ -84,12 +84,17 @@ export async function startRoot($: EngineInterface): Promise<string> {
     void $.ui.toast(`filetree: Pinned root ${shortPath(pin)} is not a folder; showing the working directory`)
   }
   tree.follow = !dir
+  tree.pinned = dir
   if (dir) lastRoot = pin
   return dir ? pin : cwd
 }
 
+export function homeRoot($: EngineInterface): Promise<string> {
+  return tree.follow || !lastRoot ? startRoot($) : Promise.resolve(lastRoot)
+}
+
 export async function settleRoot($: EngineInterface): Promise<void> {
-  const root = tree.follow || !lastRoot ? await startRoot($) : lastRoot
+  const root = await homeRoot($)
   const t = await get($)
   if (t.root !== root || t.nodes.length === 0) await reset($, root)
 }

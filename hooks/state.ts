@@ -127,6 +127,7 @@ type Tree = {
   watcher: { key: string; stop: () => void } | null
   searchIndex: { root: string; paths: Promise<Indexed> } | null
   follow: boolean
+  pinned: boolean
 }
 
 export const tree: Tree = {
@@ -135,6 +136,7 @@ export const tree: Tree = {
   watcher: null,
   searchIndex: null,
   follow: true,
+  pinned: false,
 }
 
 type Vcs = {

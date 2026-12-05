@@ -105,6 +105,7 @@ export async function considerWork($: EngineInterface): Promise<void> {
     const now = await $.clock.now()
     const repo = pickRepo(working.workTouches, current, now, working.workLast)
     if (!repo || inside(repo, base)) return
+    if (!moves && tree.pinned) return
     working.workLast = now
     if (!moves) {
       tree.follow = false
@@ -114,8 +115,8 @@ export async function considerWork($: EngineInterface): Promise<void> {
     $.clock.after(0, async () => {
       try {
         await $.command.run({ command: 'cd', args: repo })
-        void $.ui.toast(`filetree moved to the cwd`)
-        $.clock.after(400, () => void (tree.follow ? followCwd($) : reset($, repo)))
+        void $.ui.toast(tree.pinned ? `Claude moved to ${shortPath(repo)}; the tree stays on its Pinned root` : `filetree moved to the cwd`)
+        $.clock.after(400, () => void (tree.pinned ? undefined : tree.follow ? followCwd($) : reset($, repo)))
       } catch (error) {
         void $.ui.toast(`could not move Claude to ${shortPath(repo)}: ${error instanceof Error ? error.message : String(error)}`)
       }
