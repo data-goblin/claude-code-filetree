@@ -1,5 +1,5 @@
 import type { EngineInterface } from 'claude-code'
-import { dirname, posix, isAbsolute, inside } from './tree'
+import { dirname, join, posix, isAbsolute, inside } from './tree'
 import { git } from './gitstate'
 import { settings, machine, working, tree } from './state'
 import { canCd } from './jump'
@@ -13,11 +13,12 @@ type Repo = { top: string; common: string }
 export const WORK_WINDOW_MS = 180_000
 export const WORK_COOLDOWN_MS = 120_000
 const LEAD = 1.5
+const REPO_TTL_MS = 60_000
 
 const WRITES = /(^|[;&|(\s])(sed\s+-i|tee|mv|cp|rm|mkdir|touch|truncate|install|patch|apply_patch)(\s|$)|[^&<>0-9]>{1,2}\s*[^&\s]|\bgit\s+(-C\s+\S+\s+)?(commit|add|apply|am|checkout|switch|restore|mv|rm|reset|merge|rebase|cherry-pick|stash|pull)\b|\.write(_text|_bytes)?\(|writeFile/
 
 let workDeciding = false
-const workRepos = new Map<string, Promise<Repo | null>>()
+const workRepos = new Map<string, { at: number; found: Promise<Repo | null> }>()
 
 export function shellWrites(command: string): boolean {
   return WRITES.test(command)
@@ -68,20 +69,36 @@ function pickRepo(touches: Touch[], current: string, now: number, lastSwitch: nu
   return s.score > rival * LEAD ? repo : null
 }
 
+async function commonOf($: EngineInterface, dir: string, line: string): Promise<string> {
+  if (isAbsolute(line)) return line
+  const path = join(dir, line)
+  const st = await $.fs.stat(path, { resolve: true }).catch(() => undefined)
+  if (st?.realPath) return posix(st.realPath)
+  const lead = /^[A-Za-z]:\//.exec(path)?.[0] ?? '/'
+  const parts: string[] = []
+  for (const part of path.slice(lead.length).split('/')) {
+    if (part === '..') parts.pop()
+    else if (part && part !== '.') parts.push(part)
+  }
+  return lead + parts.join('/')
+}
+
 async function repoOf($: EngineInterface, path: string): Promise<Repo | null> {
+  const now = await $.clock.now()
   const known = workRepos.get(path)
-  if (known) return known
+  if (known && now - known.at < REPO_TTL_MS) return known.found
   const found = (async () => {
     for (const dir of [path, dirname(path)]) {
       try {
         const run = await git($, dir, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'], 3_000)
-        const [top, common] = run.exitCode === 0 ? run.stdout.split('\n').map(l => posix(l.trim())).filter(isAbsolute) : []
-        if (top) return { top, common: common ?? `${top}/.git` }
+        const [top, common] = run.exitCode === 0 ? run.stdout.split('\n').map(l => posix(l.trim())).filter(l => l && !l.startsWith('--')) : []
+        if (top && isAbsolute(top)) return { top, common: common ? await commonOf($, dir, common) : `${top}/.git` }
       } catch {}
     }
     return null
   })()
-  workRepos.set(path, found)
+  workRepos.delete(path)
+  workRepos.set(path, { at: now, found })
   if (workRepos.size > 2_000) workRepos.delete(workRepos.keys().next().value ?? path)
   return found
 }

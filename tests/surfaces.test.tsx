@@ -51,6 +51,7 @@ type World = {
   tops?: Record<string, string>
   commons?: Record<string, string>
   oldGit?: boolean
+  commonLines?: Record<string, string>
   real?: Record<string, string>
   grep?: string
   bytes?: Record<string, string>
@@ -198,9 +199,11 @@ function world(on: On, w: World, ran: Ran) {
       if (verb === 'rev-parse' && w.tops) {
         const dir = norm(argv[3] ?? '')
         const top = Object.keys(w.tops).filter(k => dir === k || dir.startsWith(`${k}/`)).sort((x, y) => y.length - x.length)[0]
+        if (dirOf(dir.slice(0, dir.lastIndexOf('/')))?.some(([n, kind]) => n === dir.slice(dir.lastIndexOf('/') + 1) && kind === 'file')) return { value: { exitCode: 128, stdout: '', stderr: `cannot change to '${dir}': Not a directory`, isStdoutTruncated: false, isStderrTruncated: false } }
         const absolute = argv.includes('--path-format=absolute') && !w.oldGit
         const shared = w.commons?.[top ?? ''] ?? `${top}/.git`
-        const common = w.commons && argv.includes('--git-common-dir') ? `${absolute || (w.oldGit && shared !== `${top}/.git`) ? shared : '.git'}\n` : ''
+        const own = w.real?.[`${top}/.git`] ?? `${top}/.git`
+        const common = w.commons && argv.includes('--git-common-dir') ? `${w.oldGit ? (w.commonLines?.[top ?? ''] ?? (shared !== own ? shared : '.git')) : absolute ? shared : '.git'}\n` : ''
         const echoed = w.oldGit && argv.includes('--path-format=absolute') ? '--path-format=absolute' : ''
         return top ? ok(`${echoed}\n${w.tops[top]}\n${common}`) : { value: { exitCode: 128, stdout: '', stderr: 'not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }
       }
@@ -4194,6 +4197,56 @@ test('Follow work on a git without --path-format: the echoed flag and a relative
   for (let i = 0; i < 3; i++) { await edits(wt); await clock.advance(20_000) }
   expect(ran.some(r => r[0] === 'cd')).toBe(false)
   expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('Follow work on a git without --path-format: a main checkout whose .git is a symlink still ties its linked worktree to it', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b', store = '/home/k/store/a.git'
+  const w = WORKTREE_WORLD(a, wt, b)
+  w.oldGit = true
+  w.real = { [`${a}/.git`]: store }
+  w.dirs[store] = []
+  w.commons = { [a]: store, [wt]: store }
+  const ran: Ran = []
+  const { ui, root, edits, clock } = await workSession($, on, w, ran)
+  for (let i = 0; i < 3; i++) { await edits(wt); await clock.advance(20_000) }
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('Follow work on a git without --path-format: writes to ../notes.md from a worktree nested in its main checkout count for the current repo, so they never tip a move to a third repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const m = '/home/k/m', wt = `${m}/.claude/worktrees/w`, b = '/home/k/b'
+  const w = WORK_WORLD(wt, b)
+  w.oldGit = true
+  w.dirs[wt] = [['b.ts', 'file'], ['c.ts', 'file']]
+  w.dirs[`${wt}/..`] = [['w', 'dir'], ['notes.md', 'file']]
+  w.dirs[`${m}/.git`] = []
+  w.tops = { [wt]: wt, [`${wt}/..`]: m, [b]: b }
+  w.commons = { [wt]: `${m}/.git`, [`${wt}/..`]: `${m}/.git` }
+  w.commonLines = { [`${wt}/..`]: '../../.git' }
+  w.real = { [`${wt}/../../../.git`]: `${m}/.git` }
+  const ran: Ran = []
+  const { ui, edits } = await workSession($, on, w, ran)
+  await edits(wt)
+  for (let i = 0; i < 2; i++) await $.tool.call({ tool: 'Bash', command: 'touch ../notes.md' })
+  await edits(b)
+  await edits(b)
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  await ui.unmount()
+})
+
+test('Follow work: a worktree path reused for another repo is looked up again, so two edits there move Claude', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
+  const w = WORKTREE_WORLD(a, wt, b)
+  const ran: Ran = []
+  const { ui, edits, clock } = await workSession($, on, w, ran)
+  await edits(wt)
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  await clock.advance(200_000)
+  w.commons = { ...w.commons, [wt]: `${b}/.git` }
+  await edits(wt)
+  expect(ran).toContainEqual(['cd', wt])
   await ui.unmount()
 })
 
