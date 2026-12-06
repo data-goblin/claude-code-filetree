@@ -49,6 +49,8 @@ type World = {
   locAbortOnce?: string[]
   listFails?: Record<string, number>
   tops?: Record<string, string>
+  commons?: Record<string, string>
+  oldGit?: boolean
   real?: Record<string, string>
   grep?: string
   bytes?: Record<string, string>
@@ -196,7 +198,11 @@ function world(on: On, w: World, ran: Ran) {
       if (verb === 'rev-parse' && w.tops) {
         const dir = norm(argv[3] ?? '')
         const top = Object.keys(w.tops).filter(k => dir === k || dir.startsWith(`${k}/`)).sort((x, y) => y.length - x.length)[0]
-        return top ? ok(`\n${w.tops[top]}\n`) : { value: { exitCode: 128, stdout: '', stderr: 'not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }
+        const absolute = argv.includes('--path-format=absolute') && !w.oldGit
+        const shared = w.commons?.[top ?? ''] ?? `${top}/.git`
+        const common = w.commons && argv.includes('--git-common-dir') ? `${absolute || (w.oldGit && shared !== `${top}/.git`) ? shared : '.git'}\n` : ''
+        const echoed = w.oldGit && argv.includes('--path-format=absolute') ? '--path-format=absolute' : ''
+        return top ? ok(`${echoed}\n${w.tops[top]}\n${common}`) : { value: { exitCode: 128, stdout: '', stderr: 'not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }
       }
       if (verb === 'rev-parse') return w.top ? ok(`\n${w.top}\n`) : { value: { exitCode: 128, stdout: '', stderr: 'not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }
       if (verb === 'status') return ok(w.status)
@@ -4158,6 +4164,50 @@ test('Follow work on Windows: edits under another drive-letter repo count as wor
   const { ui, edits } = await workSession($, on, WORK_WORLD(a, b, 'win32'), ran)
   await edits(b)
   expect(ran).toContainEqual(['cd', b])
+  await ui.unmount()
+})
+
+const WORKTREE_WORLD = (a: string, wt: string, b: string): World => {
+  const w = WORK_WORLD(a, b)
+  w.dirs[wt] = [['b.ts', 'file'], ['c.ts', 'file']]
+  w.tops = { [a]: a, [wt]: wt, [b]: b }
+  w.commons = { [a]: `${a}/.git`, [wt]: `${a}/.git` }
+  return w
+}
+
+test('Follow work: two edits in a linked worktree of the current repo never move Claude there', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, root, edits, clock } = await workSession($, on, WORKTREE_WORLD(a, wt, b), ran)
+  for (let i = 0; i < 3; i++) { await edits(wt); await clock.advance(20_000) }
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('Follow work on a git without --path-format: the echoed flag and a relative .git still tie a linked worktree to the current repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
+  const w = WORKTREE_WORLD(a, wt, b)
+  w.oldGit = true
+  const ran: Ran = []
+  const { ui, root, edits, clock } = await workSession($, on, w, ran)
+  for (let i = 0; i < 3; i++) { await edits(wt); await clock.advance(20_000) }
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('Follow work: writes in a linked worktree count for the current repo, so they never tip a move to a third repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
+  const w = WORKTREE_WORLD(a, wt, b)
+  w.dirs[a] = [['b.ts', 'file'], ['c.ts', 'file']]
+  const ran: Ran = []
+  const { ui, edits } = await workSession($, on, w, ran)
+  await edits(a)
+  await edits(wt)
+  await edits(b)
+  await edits(b)
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
   await ui.unmount()
 })
 
