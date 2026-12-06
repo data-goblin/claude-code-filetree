@@ -7,7 +7,7 @@ import { cwdOf, shortPath } from './util'
 import { get } from './store'
 import { reset, followCwd } from './root'
 
-export type Touch = { repo: string; write: boolean; at: number; common?: string }
+export type Touch = { repo: string; write: boolean; at: number; common?: string; agent?: boolean }
 type Repo = { top: string; common: string }
 
 export const WORK_WINDOW_MS = 180_000
@@ -45,13 +45,14 @@ export function shellPaths(command: string, cwd: string, home: string): string[]
   return [...new Set(out.map(p => p.replace(/\/+$/, '') || '/'))]
 }
 
-export function scores(touches: Touch[], now: number): Map<string, { score: number; reads: number; writes: number }> {
-  const out = new Map<string, { score: number; reads: number; writes: number }>()
+export function scores(touches: Touch[], now: number): Map<string, { score: number; reads: number; writes: number; own: number }> {
+  const out = new Map<string, { score: number; reads: number; writes: number; own: number }>()
   for (const t of touches) {
     if (now - t.at > WORK_WINDOW_MS) continue
-    const s = out.get(t.repo) ?? { score: 0, reads: 0, writes: 0 }
+    const s = out.get(t.repo) ?? { score: 0, reads: 0, writes: 0, own: 0 }
     if (t.write) s.writes += 1
     else s.reads += 1
+    if (t.write && !t.agent) s.own += 1
     s.score = s.writes * 3 + s.reads
     out.set(t.repo, s)
   }
@@ -64,7 +65,7 @@ function pickRepo(touches: Touch[], current: string, now: number, lastSwitch: nu
   const top = all[0]
   if (!top || top[0] === current) return null
   const [repo, s] = top
-  if (s.writes < 2) return null
+  if (s.own < 2) return null
   const rival = Math.max(0, ...all.slice(1).map(([, r]) => r.score))
   return s.score > rival * LEAD ? repo : null
 }
@@ -95,14 +96,14 @@ async function repoOf($: EngineInterface, path: string): Promise<Repo | null> {
   return found
 }
 
-export async function noteWork($: EngineInterface, paths: string[], write: boolean): Promise<void> {
+export async function noteWork($: EngineInterface, paths: string[], write: boolean, agent = false): Promise<void> {
   if (!settings.followWork || paths.length === 0) return
   const vault = machine.home ? [`${machine.home}/Git/agents`, `${machine.home}/Desktop/Git/agents`, `${machine.home}/git/agents`, `${machine.home}/vault`] : []
   const kept = [...new Set(paths.map(posix))].filter(p => isAbsolute(p) && !workIgnored(p, machine.home, vault)).slice(0, 40)
   const repos = new Map((await Promise.all(kept.map(p => repoOf($, p)))).filter((r): r is Repo => r !== null && !workIgnored(r.top, machine.home, vault)).map(r => [r.top, r.common]))
   if (repos.size === 0) return
   const now = await $.clock.now()
-  working.workTouches = [...working.workTouches.filter(t => now - t.at < 180_000), ...[...repos].map(([repo, common]) => ({ repo, common, write, at: now }))].slice(-400)
+  working.workTouches = [...working.workTouches.filter(t => now - t.at < 180_000), ...[...repos].map(([repo, common]) => ({ repo, common, write, agent, at: now }))].slice(-400)
   if (!working.mainBusy) void considerWork($)
 }
 

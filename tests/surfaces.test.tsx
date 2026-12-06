@@ -6320,3 +6320,28 @@ for (const [theme, folder] of [['dark', 'ansi256(12)'], ['light', 'ansi256(4)']]
     await ui.unmount()
   })
 }
+
+test('Follow work: edits by a subagent in another repo never move Claude, the same edits by Claude do', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, edits, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  for (const f of ['b.ts', 'c.ts']) await $.tool.call({ tool: 'Edit', file_path: `${b}/${f}`, old_string: 'a', new_string: 'b', agentId: 'sub-1' } as unknown as Parameters<Engine['tool']['call']>[0])
+  await $.tool.call({ tool: 'Bash', command: `touch ${b}/b.ts ${b}/c.ts`, agentId: 'sub-1' } as unknown as Parameters<Engine['tool']['call']>[0])
+  await clock.advance(1000)
+  await clock.settle()
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  await edits(b)
+  expect(ran).toContainEqual(['cd', b])
+  await ui.unmount()
+})
+
+test('Follow work: subagent writes in the current repo still weigh against two edits by Claude elsewhere, so Claude stays', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, edits, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  for (const f of ['a.ts', 'src/x.ts', 'src/y.ts']) await $.tool.call({ tool: 'Edit', file_path: `${a}/${f}`, old_string: 'a', new_string: 'b', agentId: 'sub-1' } as unknown as Parameters<Engine['tool']['call']>[0])
+  await clock.settle()
+  await edits(b)
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  await ui.unmount()
+})
