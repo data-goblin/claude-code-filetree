@@ -21,7 +21,6 @@ export const DARK_TERMINAL_THEME: Theme = { ...DEFAULT_THEME, accent: 'ansi256(1
 export function emptyTree(root: string): FileTree {
   return {
     root,
-    pin: '',
     nodes: [],
     expanded: [],
     cursor: '',

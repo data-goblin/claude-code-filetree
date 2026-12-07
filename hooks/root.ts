@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { get, put } from './store'
 import { flashing, metrics, ui, marking, linking, tree, settings, zjump, machine } from './state'
 import { clearAutoCollapse } from './activity'
-import { emptyTree } from './tree'
+import { emptyTree, isAbsolute, posix } from './tree'
 import { loadDirs } from './listing'
 import { detectRepo, refreshGit } from './gitstate'
 import { PANE } from './consts'
@@ -38,7 +38,7 @@ export async function reset($: EngineInterface, root: string, focus = false, rea
   grepClear()
   metrics.sizeEpoch += 1
   metrics.sizeQueue = []
-  await put($, () => ({ ...emptyTree(root), pin: tree.pinned ? settings.pinnedRoot : '', showHidden: prev.root ? prev.showHidden : settings.showHiddenDefault, column: prev.root ? prev.column : settings.columnDefault, split: prev.split, searchCase: Boolean(prev.searchCase), searchRegex: Boolean(prev.searchRegex), searchContent: Boolean(prev.searchContent) }))
+  await put($, () => ({ ...emptyTree(root), showHidden: prev.root ? prev.showHidden : settings.showHiddenDefault, column: prev.root ? prev.column : settings.columnDefault, split: prev.split, searchCase: Boolean(prev.searchCase), searchRegex: Boolean(prev.searchRegex), searchContent: Boolean(prev.searchContent) }))
   const listed = loadDirs($, [root])
   const repo = detectRepo($)
   await ready
@@ -71,18 +71,20 @@ export async function applyStart($: EngineInterface): Promise<void> {
 
 let pinWarned = ''
 
-export function pinnedRoot(cwd: string, home: string): string {
-  return settings.pinnedRoot ? resolve(cwd, settings.pinnedRoot, home) : ''
+export function pinnedRoot(home: string): string {
+  const raw = settings.pinnedRoot
+  if (!raw) return ''
+  return raw === '~' || raw.startsWith('~/') || isAbsolute(posix(raw)) ? resolve('', raw, home) : ''
 }
 
 export async function startRoot($: EngineInterface): Promise<string> {
   const cwd = await cwdOf($)
-  const t = await get($)
-  const pin = settings.pinnedRoot !== '' && t.pin === settings.pinnedRoot ? t.root : pinnedRoot(cwd, machine.home)
+  const raw = settings.pinnedRoot
+  const pin = pinnedRoot(machine.home)
   const dir = pin !== '' && (await $.fs.stat(pin).catch(() => undefined))?.kind === 'dir'
-  if (pin && !dir && pinWarned !== pin) {
-    pinWarned = pin
-    void $.ui.toast(`filetree: Pinned root ${shortPath(pin)} is not a folder; showing the working directory`)
+  if (raw && !dir && pinWarned !== raw) {
+    pinWarned = raw
+    void $.ui.toast(pin ? `filetree: Pinned root ${shortPath(pin)} is not a folder; showing the working directory` : `filetree: Pinned root ${raw} is not an absolute path (start it with / or ~); showing the working directory`)
   }
   tree.follow = !dir
   tree.pinned = dir

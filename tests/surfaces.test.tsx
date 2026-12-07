@@ -4173,39 +4173,18 @@ test('Follow work with a Pinned root and Jump moves Claude set to tree: neither 
   await ui.unmount()
 })
 
-test('a relative Pinned root resolves once: after /cd, a bare /filetree hides and shows the tree where it was', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '..' } }, async ($, on) => {
+test('a relative Pinned root is refused: one toast names it and the tree shows the working directory', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '..' } }, async ($, on) => {
   const a = '/home/k/a', b = '/home/k/b'
-  const w = WORK_WORLD(a, b)
-  w.dirs['/home/k'] = [['a', 'dir'], ['b', 'dir']]
   const ran: Ran = []
-  const { ui, root, clock } = await workSession($, on, w, ran)
-  expect(await root()).toBe('/home/k/a')
-  w.cwd = `${a}/src`
-  await $.tool.call({ tool: 'Bash', command: `cd ${a}/src` })
-  await clock.advance(500)
-  await clock.settle()
+  const { ui, root, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  expect(await root()).toBe(`${a}/src`)
+  expect(ran.filter(r => r[0] === 'toast' && (r[1] ?? '').includes('not an absolute path'))).toHaveLength(1)
   await $.command.run(fullscreen(''))
   await clock.settle()
   await $.command.run(fullscreen(''))
   await clock.settle()
-  expect(await root()).toBe('/home/k/a')
-  await ui.unmount()
-})
-
-test('a relative Pinned root keeps its first resolution across a plugin reload: session start after /cd reopens the same root', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '..' } }, async ($, on) => {
-  const a = '/home/k/a', b = '/home/k/b'
-  const w = WORK_WORLD(a, b)
-  w.dirs['/home/k'] = [['a', 'dir'], ['b', 'dir']]
-  const ran: Ran = []
-  const { ui, root, clock } = await workSession($, on, w, ran)
-  expect(await root()).toBe('/home/k/a')
-  w.cwd = `${a}/src`
-  await $.tool.call({ tool: 'Bash', command: `cd ${a}/src` })
-  await clock.advance(500)
-  await clock.settle()
-  await $.session.start({ cwd: `${a}/src`, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  expect(await root()).toBe('/home/k/a')
+  expect(await root()).toBe(`${a}/src`)
+  expect(ran.filter(r => r[0] === 'toast' && (r[1] ?? '').includes('not an absolute path'))).toHaveLength(1)
   await ui.unmount()
 })
 
