@@ -5,7 +5,7 @@ import { settings, machine, working, tree } from './state'
 import { canCd } from './jump'
 import { cwdOf, shortPath } from './util'
 import { get } from './store'
-import { reset, followCwd } from './root'
+import { reset, reroot, followCwd } from './root'
 
 export type Touch = { repo: string; write: boolean; at: number }
 
@@ -108,8 +108,7 @@ export async function considerWork($: EngineInterface): Promise<void> {
     if (!moves && tree.pinned) return
     working.workLast = now
     if (!moves) {
-      tree.follow = false
-      await reset($, repo)
+      await reroot($, repo)
       return
     }
     $.clock.after(0, async () => {

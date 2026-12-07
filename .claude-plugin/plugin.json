@@ -111,7 +111,7 @@
     "root": {
       "type": "string",
       "title": "Pinned root",
-      "description": "Empty: the tree shows the session's working directory and moves with /cd. A folder path (~ allowed; a relative path resolves from the working directory): the tree opens there at session start and after /clear, and stays there when the session moves with /cd or Follow work. /filetree alone then shows or hides it without moving it, and /filetree <path> re-pins for the session. A change here applies at once; a path that is not a folder is reported once and the working directory shows instead.",
+      "description": "Empty: the tree shows the session's working directory and moves with /cd. A folder path (~ allowed; a relative path resolves from the working directory once, when the session first applies it, and keeps that folder for the session): the tree opens there at session start and after /clear, and stays there when the session moves with /cd or Follow work. A z jump, Up, the cwd button or a double-clicked folder re-root the tree by hand, and Follow work may move it again after that. /filetree alone then shows or hides it without moving it, and /filetree <path> re-pins for the session. A change here applies at once; a path that is not a folder is reported once and the working directory shows instead.",
       "default": ""
     },
     "focus": {

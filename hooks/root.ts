@@ -38,7 +38,7 @@ export async function reset($: EngineInterface, root: string, focus = false, rea
   grepClear()
   metrics.sizeEpoch += 1
   metrics.sizeQueue = []
-  await put($, () => ({ ...emptyTree(root), showHidden: prev.root ? prev.showHidden : settings.showHiddenDefault, column: prev.root ? prev.column : settings.columnDefault, split: prev.split, searchCase: Boolean(prev.searchCase), searchRegex: Boolean(prev.searchRegex), searchContent: Boolean(prev.searchContent) }))
+  await put($, () => ({ ...emptyTree(root), pin: tree.pinned ? settings.pinnedRoot : '', showHidden: prev.root ? prev.showHidden : settings.showHiddenDefault, column: prev.root ? prev.column : settings.columnDefault, split: prev.split, searchCase: Boolean(prev.searchCase), searchRegex: Boolean(prev.searchRegex), searchContent: Boolean(prev.searchContent) }))
   const listed = loadDirs($, [root])
   const repo = detectRepo($)
   await ready
@@ -77,7 +77,8 @@ export function pinnedRoot(cwd: string, home: string): string {
 
 export async function startRoot($: EngineInterface): Promise<string> {
   const cwd = await cwdOf($)
-  const pin = pinnedRoot(cwd, machine.home)
+  const t = await get($)
+  const pin = settings.pinnedRoot !== '' && t.pin === settings.pinnedRoot ? t.root : pinnedRoot(cwd, machine.home)
   const dir = pin !== '' && (await $.fs.stat(pin).catch(() => undefined))?.kind === 'dir'
   if (pin && !dir && pinWarned !== pin) {
     pinWarned = pin
@@ -87,6 +88,12 @@ export async function startRoot($: EngineInterface): Promise<string> {
   tree.pinned = dir
   if (dir) lastRoot = pin
   return dir ? pin : cwd
+}
+
+export async function reroot($: EngineInterface, root: string, follow = false): Promise<void> {
+  tree.follow = follow
+  tree.pinned = false
+  await reset($, root)
 }
 
 export function homeRoot($: EngineInterface): Promise<string> {

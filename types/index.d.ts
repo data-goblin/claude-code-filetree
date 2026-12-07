@@ -30,6 +30,7 @@ export type Activity = {
 
 export type FileTree = {
   root: string
+  pin: string
   nodes: FileNode[]
   expanded: string[]
   cursor: string
