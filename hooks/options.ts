@@ -53,4 +53,5 @@ export function readOptions(options: PluginOptions): void {
   settings.splitAt = options?.split === 'top' ? 'top' : 'bottom'
   settings.jumpMovesClaude = options?.jump !== 'tree'
   settings.rightClickAbsolute = options?.copy === 'absolute'
+  settings.pinnedRoot = typeof options?.root === 'string' ? options.root.trim() : ''
 }

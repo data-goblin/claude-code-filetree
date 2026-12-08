@@ -15,5 +15,6 @@ filetree is a Claude Code **mod** and needs **Claude Code 2.1.306+**.
 - `/filetree` shows or hides it, also while Claude is working
 - `/filetree open` opens it, or brings it forward from behind another tab, without hiding it
 - `/filetree keys` binds alt+l and alt+h to move the keyboard to and from the tree, in the terminal only; see [Keys](keys.md)
-- `/filetree <path>` pins the tree to a folder
+- `/filetree <path>` roots the tree on a folder (until `/clear` when Pinned root is set, or until you move it back when Pinned root is empty)
+- The Pinned root setting (`/config`, under filetree), an absolute path or one starting with `~`, pins it for every session: the tree opens there at session start, `/clear` and resume, and stays there when the session moves with `/cd` or Follow work; `/filetree` and `/filetree open` show or hide it without moving it; `/filetree <path>`, a `z` jump, Up, the cwd button or a double-clicked folder re-root it for the session (and Follow work may move it again after that); changing Pinned root applies at once, while changing another setting keeps the current root; a relative, missing or removed path is reported once and the working directory shows instead
 - Tested on Linux, macOS and Windows; mods don't load in WSL sessions of the Desktop app

@@ -107,6 +107,7 @@ Jump moves Claude: tree and Claude | tree
 Right-click copies: relative | absolute
 Follow work:      on | off
 Open at start:    on | off
+Pinned root:      empty | an absolute folder path (~ allowed)
 Focus on open:    on | off
 Right column:     date | age | size | loc | files
 Date format:      year-month-day | day-month | month-day
@@ -142,6 +143,8 @@ Transparent background needs Claude Code 2.1.311 or newer. On an older one the s
 Follow work is described in [Claude activity](docs/activity.md).
 
 Open at start applies to every new session, `/clear` included. When you open or close the tree with `/filetree`, that choice lasts until the next `/clear`. After `/clear`, the tree is open or closed as Open at start says.
+
+Pinned root keeps the tree on one folder in every session, while `/cd` and Follow work move Claude.
 
 ## Requirements
 

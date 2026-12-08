@@ -76,7 +76,7 @@ export function drivesOn(): boolean {
 
 export function posix(path: string): string {
   if (!drives) return path
-  return path.replace(/\\/g, '/').replace(/^\/([A-Za-z])(\/|$)/, (_, d: string) => `${d.toUpperCase()}:/`)
+  return path.replace(/\\/g, '/').replace(/^(?:\/([A-Za-z])|([A-Za-z]):)(\/|$)/, (_, a?: string, b?: string) => `${(a ?? b ?? '').toUpperCase()}:/`)
 }
 
 export function dropBelow(nodes: FileNode[], dirs: string[]): FileNode[] {

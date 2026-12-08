@@ -1,10 +1,10 @@
 import type { EngineInterface } from 'claude-code'
 import { posix, dirname } from './tree'
-import { zjump, ui, working, tree, settings } from './state'
+import { zjump, ui, working, settings } from './state'
 import { get } from './store'
 import { indexPaths } from './search'
 import { focusPane, shortPath, cwdOf } from './util'
-import { reset } from './root'
+import { reroot } from './root'
 
 type Visit = { n: number; at: number }
 type Candidate = { path: string; score: number }
@@ -187,8 +187,7 @@ export async function jumpTo($: EngineInterface, dir: string): Promise<void> {
   }
   jumpClose($, true)
   working.workLast = await $.clock.now()
-  tree.follow = false
-  await reset($, dir)
+  await reroot($, dir)
   if (!settings.jumpMovesClaude || (await cwdOf($)) === dir || !(await canCd($))) return
   $.clock.after(0, async () => {
     try {
