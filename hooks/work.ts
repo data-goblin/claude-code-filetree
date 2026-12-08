@@ -72,15 +72,7 @@ function pickRepo(touches: Touch[], current: string, now: number, lastSwitch: nu
 async function commonOf($: EngineInterface, dir: string, line: string): Promise<string> {
   if (isAbsolute(line)) return line
   const path = join(dir, line)
-  const st = await $.fs.stat(path, { resolve: true }).catch(() => undefined)
-  if (st?.realPath) return posix(st.realPath)
-  const lead = /^[A-Za-z]:\//.exec(path)?.[0] ?? '/'
-  const parts: string[] = []
-  for (const part of path.slice(lead.length).split('/')) {
-    if (part === '..') parts.pop()
-    else if (part && part !== '.') parts.push(part)
-  }
-  return lead + parts.join('/')
+  return posix((await $.fs.stat(path, { resolve: true }).catch(() => undefined))?.realPath ?? path)
 }
 
 async function repoOf($: EngineInterface, path: string): Promise<Repo | null> {
