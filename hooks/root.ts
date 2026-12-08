@@ -3,7 +3,7 @@ import type { FileTree, RootMode, RootState } from '../types'
 import { get, put } from './store'
 import { flashing, metrics, ui, marking, linking, tree, settings, zjump, machine } from './state'
 import { clearAutoCollapse } from './activity'
-import { emptyTree, isAbsolute } from './tree'
+import { emptyTree, isAbsolute, posix } from './tree'
 import { loadDirs } from './listing'
 import { detectRepo, refreshGit } from './gitstate'
 import { PANE } from './consts'
@@ -71,7 +71,7 @@ async function checkPin($: EngineInterface, warned: string): Promise<{ dir: stri
   if (!raw) return { dir: '', warned: '' }
   const pin = pinnedRoot(machine.home)
   const stat = pin ? await $.fs.stat(pin, { resolve: true }).catch(() => undefined) : undefined
-  const dir = stat?.kind === 'dir' ? (stat.realPath ? resolve('.', stat.realPath, machine.home) : pin) : ''
+  const dir = stat?.kind === 'dir' ? (stat.realPath ? posix(stat.realPath) : pin) : ''
   if (dir) return { dir, warned: '' }
   if (warned !== raw) void $.ui.toast(pin ? `filetree: Pinned root ${shortPath(pin)} is not a folder; showing the working directory` : `filetree: Pinned root ${raw} is not an absolute path (start it with / or ~); showing the working directory`)
   return { dir: '', warned: raw }
