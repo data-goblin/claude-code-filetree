@@ -27,9 +27,8 @@
 
 ## Review guidelines
 
-- Check `README.md` against the change on every review and flag anything out of date as a finding: features, keys, settings and their defaults, the version badge, install steps
-- Flag a screenshot or GIF in `README.md` that shows old behaviour as a finding, naming the file
-- A pull request that changes behaviour without updating `README.md` is a finding
+- `README.md` is a short human description of the scope, the vision and the features. Bug fixes, edge cases and internal details never go in it; they belong in `docs/` and the release notes. Never ask for a README change for a fix
+- Flag `README.md` only when a feature, key, setting or its default, the version badge or the install steps are out of date, or a screenshot or GIF shows old behaviour (name the file)
 
 ## Tests
 
