@@ -49,6 +49,7 @@ const GROUPS: readonly ShortcutGroup[] = [
       { key: 'f / b', label: 'page the preview', terminal: true },
       { key: '[ / ]', label: 'previous / next PDF or Word page', terminal: true },
       { key: 'a', label: 'auto-collapse' },
+      { key: 'e', label: 'age or exact date and time' },
       { key: 'n / g / m', label: 'sort by name / git / value' },
     ],
   },

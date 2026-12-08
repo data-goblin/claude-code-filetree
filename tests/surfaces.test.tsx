@@ -2263,6 +2263,38 @@ test('age column: files show how long ago they changed, the toggle swaps ages fo
   await ui.unmount()
 })
 
+test('the e key flips the Modified column between words and the exact date and time, and brings words back from sizes', { timeoutMs: 20_000, options: { column: 'size', ageStyle: 'words' } }, async ($, on) => {
+  const ran: Ran = []
+  const root = '/home/k/proj'
+  const now = 1_800_000_000_000
+  const clock = world(on, {
+    os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root,
+    dirs: { [root]: [['recent.ts', 'file'], ['old.ts', 'file']] },
+    mtimes: { [`${root}/recent.ts`]: now - 12 * 60_000, [`${root}/old.ts`]: now - 200 * 86_400_000 },
+    status: '## main\0', numstat: '',
+  }, ran)
+  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  let shown = await texts(ui)
+  expect(shown).not.toContain('12 minutes ago')
+  await ui.press({ key: 'hk-e' })
+  await clock.settle()
+  shown = await texts(ui)
+  expect(shown).toContain('12 minutes ago')
+  expect(shown).toMatch(STAMP)
+  await ui.press({ key: 'hk-e' })
+  await clock.settle()
+  shown = await texts(ui)
+  expect(shown).not.toContain('12 minutes ago')
+  expect([...shown.matchAll(new RegExp(STAMP, 'g'))].length).toBe(2)
+  await ui.press({ key: 'hk-e' })
+  await clock.settle()
+  expect(await texts(ui)).toContain('12 minutes ago')
+  await ui.unmount()
+})
+
 for (const hints of ['on', 'off'] as const) {
   test(`hints ${hints}: outside a repo the git init line ${hints === 'on' ? 'shows' : 'is hidden and the tree takes its row'}`, { timeoutMs: 20_000, options: { hints } }, async ($, on) => {
     const root = '/home/k/big'

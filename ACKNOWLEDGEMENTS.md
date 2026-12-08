@@ -31,6 +31,7 @@ pull request credits them even when the code that shipped was rewritten.
 - Right-click copies setting, so a right-click can copy the absolute path, and the bright blue accent on a dark terminal, so folders read in Windows Terminal: [@Boring206](https://github.com/Boring206) ([#76](https://github.com/data-goblin/claude-code-filetree/pull/76), [#78](https://github.com/data-goblin/claude-code-filetree/pull/78))
 - Transparent background setting, so the pane follows the terminal's own background: [@young1ll](https://github.com/young1ll) ([#80](https://github.com/data-goblin/claude-code-filetree/pull/80))
 - Header buttons save their settings, so hidden files stay hidden in the next session: [@ddarbyson](https://github.com/ddarbyson) ([#83](https://github.com/data-goblin/claude-code-filetree/issues/83))
+- Age style setting that writes the age column in words, and the `e` key that flips age and exact time: [@MiguelDiLalla](https://github.com/MiguelDiLalla) ([#89](https://github.com/data-goblin/claude-code-filetree/pull/89))
 - A linked worktree of the current repo no longer moves Claude under Follow work: [@nycom](https://github.com/nycom) ([#96](https://github.com/data-goblin/claude-code-filetree/pull/96))
 - Writes by subagents and Workflow agents never move Claude on their own under Follow work: [@nycom](https://github.com/nycom) ([#97](https://github.com/data-goblin/claude-code-filetree/pull/97))
 

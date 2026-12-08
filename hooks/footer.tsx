@@ -29,6 +29,7 @@ export function footerOf($: EngineInterface, c: Look & Layout & Specs) {
     { key: 's', label: 'search', act: () => void navigate($, 's', false, e.surface) },
     { key: 'i', label: 'in folder', act: () => void navigate($, 'i', false, e.surface) },
     { key: 'a', label: 'auto-collapse', act: () => void navigate($, 'a', false, e.surface).then(park) },
+    { key: 'e', label: settings.showAge && t.column === 'date' ? 'exact time' : 'age', act: () => void navigate($, 'e', false, e.surface).then(park) },
     { key: 'z', label: 'jump', act: () => void navigate($, 'z', false, e.surface) },
     { key: 'n', label: 'sort name', act: () => void navigate($, 'n', false, e.surface).then(park) },
     { key: 'g', label: 'sort git', act: () => void navigate($, 'g', false, e.surface).then(park) },

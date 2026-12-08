@@ -111,6 +111,7 @@ Focus on open:    on | off
 Right column:     date | age | size | loc | files
 Date format:      year-month-day | day-month | month-day
 Clock:            24h | 12h
+Age style:        short | words
 Long file:        500 | a line count | off
 Remote branch:    off | on
 Hints:            on | off
@@ -131,6 +132,8 @@ Transparent background: off | on
 Palette:          key=#hex pairs over the terminal colors
 Glyphs:           auto | nerd | plain | text
 ```
+
+In the tree, `e` switches the right column between the age and the exact date and time. From a column that shows no time, such as size, `e` switches to the age.
 
 In the terminal the accent colors folders, the root, the cursor, search matches and the top-level boxes of the cells treemap. It is the terminal's bright blue with a dark Claude theme and its blue with a light one. `accent=#hex` in Palette sets another color for all of them.
 
