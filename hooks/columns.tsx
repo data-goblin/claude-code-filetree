@@ -1,13 +1,13 @@
 import type { EngineInterface } from 'claude-code'
 import type { Look } from './look'
 import type { Layout } from './layout'
-import { type Grid, GIT_COLS, type Col, COLS } from './cells'
-import { relative, age, stamp } from './tree'
+import { type Grid, GIT_COLS, type Col, COLS, whenText } from './cells'
+import { relative } from './tree'
 import { DESK, lighten, rowSvg, STEP_PX, GAP_PX, ROW_PX, lineSvg } from './svg'
 import type { ButtonProps } from './button'
 import { scopeSearch, search } from './search'
 import { sortBy } from './order'
-import { settings, zjump } from './state'
+import { zjump } from './state'
 import type { Seg } from './rows'
 
 export function columnsOf($: EngineInterface, c: Look & Layout & Grid) {
@@ -47,7 +47,7 @@ export function columnsOf($: EngineInterface, c: Look & Layout & Grid) {
       </Button>
     )
   }
-  const jumpWhen = (dir: string) => (at => (at ? (settings.showAge ? age(at, now) : stamp(at, settings.dateSetting, settings.clock)) : ''))(zjump.when[dir] ?? 0)
+  const jumpWhen = (dir: string) => whenText(zjump.when[dir] ?? 0, now)
   const jumpDate = zjump.on ? zjump.rows.reduce((m, dir) => Math.max(m, [...jumpWhen(dir)].length), 0) : 0
   const gitSpan = zjump.on ? 0 : GIT_COLS.reduce((w, c) => w + (widths[c] ? (widths[c] ?? 0) + 1 : 0), 0)
   const metricSpan = zjump.on ? (jumpDate ? jumpDate + 1 : 0) : widths.metric ? (widths.metric ?? 0) + 1 : 0

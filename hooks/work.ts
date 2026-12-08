@@ -71,8 +71,7 @@ function pickRepo(touches: Touch[], current: string, now: number, lastSwitch: nu
 }
 
 async function commonOf($: EngineInterface, dir: string, line: string): Promise<string> {
-  if (isAbsolute(line)) return line
-  const path = join(dir, line)
+  const path = isAbsolute(line) ? line : join(dir, line)
   return posix((await $.fs.stat(path, { resolve: true }).catch(() => undefined))?.realPath ?? path)
 }
 

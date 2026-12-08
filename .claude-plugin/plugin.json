@@ -140,7 +140,7 @@
     "dates": {
       "type": "string",
       "title": "Date format",
-      "description": "How the date column writes a day: year-month-day (2026-11-04 15:40), day-month (04-11 15:40) or month-day (11-04 15:40). day-month and month-day leave out the year. The age column is unchanged.",
+      "description": "How the date column writes a day: year-month-day (2026-11-04 15:40), day-month (04-11 15:40) or month-day (11-04 15:40). day-month and month-day leave out the year. The short age column does not change; when Age style is words, the age column writes files from 90 days ago and older in this format.",
       "default": "year-month-day",
       "options": [
         "year-month-day",
@@ -151,11 +151,21 @@
     "clock": {
       "type": "string",
       "title": "Clock",
-      "description": "How the date column writes the time: 24h (15:40) or 12h (3:40 PM).",
+      "description": "How the date column writes the time: 24h (15:40) or 12h (3:40 PM). When Age style is words, the age column writes files from 90 days ago and older with this clock.",
       "default": "24h",
       "options": [
         "24h",
         "12h"
+      ]
+    },
+    "ageStyle": {
+      "type": "string",
+      "title": "Age style",
+      "description": "How the age column writes how long ago a file changed: short (now, 12m, 3h, 5d, then Oct 9 past a week and the year past a year; 3 to 6 columns) or words (just now under a minute, then 12 minutes ago, 3 hours ago, yesterday, 2 days ago, 3 weeks ago, 2 months ago, then the exact date and time from 90 days on, as the Date format and Clock settings write it). The e key flips the right column between the age and the exact date and time.",
+      "default": "short",
+      "options": [
+        "short",
+        "words"
       ]
     },
     "long": {

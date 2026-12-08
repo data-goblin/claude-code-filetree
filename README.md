@@ -72,7 +72,7 @@ An install fails with `Unrecognized key: "options"` on Claude Code older than 2.
 - Claude's reads, writes and commits shimmer in the tree, and auto-collapse closes the folders it opened ([activity](docs/activity.md))
 - The Activity shimmer setting turns the shimmer off in every session; the Clawd button in the Desktop app header flips it ([activity](docs/activity.md))
 - File references with a line in Claude's replies become links to that line ([activity](docs/activity.md))
-- Follow work moves the session to the repo Claude writes in: two or more writes there move it; reads alone, subagent writes alone and writes in a linked worktree of the current repo never do ([activity](docs/activity.md))
+- Follow work moves the session to the repo Claude writes in: two or more writes there move it, reads alone never do ([activity](docs/activity.md))
 - IDE-style multi-select; the shaded rows go to Claude as context: the selected row, or up to 100 marked rows ([context](docs/context.md)):
   - click selects one row and clears the marks
   - with rows marked, j / k move only the cursor, and `v` marks or unmarks the row under it
@@ -112,6 +112,7 @@ Focus on open:    on | off
 Right column:     date | age | size | loc | files
 Date format:      year-month-day | day-month | month-day
 Clock:            24h | 12h
+Age style:        short | words
 Long file:        500 | a line count | off
 Remote branch:    off | on
 Hints:            on | off
@@ -132,6 +133,8 @@ Transparent background: off | on
 Palette:          key=#hex pairs over the terminal colors
 Glyphs:           auto | nerd | plain | text
 ```
+
+In the tree, `e` switches the right column between the age and the exact date and time. From a column that shows no time, such as size, `e` switches to the age.
 
 In the terminal the accent colors folders, the root, the cursor, search matches and the top-level boxes of the cells treemap. It is the terminal's bright blue with a dark Claude theme and its blue with a light one. `accent=#hex` in Palette sets another color for all of them.
 

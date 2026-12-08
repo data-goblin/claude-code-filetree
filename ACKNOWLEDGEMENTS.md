@@ -32,6 +32,7 @@ pull request credits them even when the code that shipped was rewritten.
 - Transparent background setting, so the pane follows the terminal's own background: [@young1ll](https://github.com/young1ll) ([#80](https://github.com/data-goblin/claude-code-filetree/pull/80))
 - Header buttons save their settings, so hidden files stay hidden in the next session: [@ddarbyson](https://github.com/ddarbyson) ([#83](https://github.com/data-goblin/claude-code-filetree/issues/83))
 - Pinned root setting, so the tree opens on one folder at every session start and after `/clear`: [@TechnoPhilli](https://github.com/TechnoPhilli) ([#95](https://github.com/data-goblin/claude-code-filetree/pull/95))
+- Age style setting that writes the age column in words, and the `e` key that flips age and exact time: [@MiguelDiLalla](https://github.com/MiguelDiLalla) ([#89](https://github.com/data-goblin/claude-code-filetree/pull/89))
 - A linked worktree of the current repo no longer moves Claude under Follow work: [@nycom](https://github.com/nycom) ([#96](https://github.com/data-goblin/claude-code-filetree/pull/96))
 - Writes by subagents and Workflow agents never move Claude on their own under Follow work: [@nycom](https://github.com/nycom) ([#97](https://github.com/data-goblin/claude-code-filetree/pull/97))
 
