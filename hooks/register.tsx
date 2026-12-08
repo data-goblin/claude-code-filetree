@@ -155,7 +155,7 @@ export const register: Register = (on, options) => {
         scheduleScan($, { ...job, actions: proven(pending, results) })
       })()
       if (tree.follow && /(^|[;&|\s])(cd|pushd|popd)(\s|$)/.test(command)) $.clock.after(400, () => void followCwd($))
-      if (!result.isError) void noteWork($, shellPaths(command, cwd, machine.home), shellWrites(command))
+      if (!result.isError) void noteWork($, shellPaths(command, cwd, machine.home), shellWrites(command), Boolean(e.agentId))
     } else {
       const file =
         'file_path' in e && typeof e.file_path === 'string'
@@ -164,7 +164,7 @@ export const register: Register = (on, options) => {
             ? e.notebook_path
             : ''
       if (file) void touched($, [file], 'orange', settings.showWrites)
-      if (file) void noteWork($, [file], true)
+      if (file) void noteWork($, [file], true, Boolean(e.agentId))
       if (file) void noteOutside($, file)
     }
     return result
