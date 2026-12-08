@@ -4317,7 +4317,7 @@ test('Pinned root: symlink resolves to realPath, deleted pin falls back to cwd w
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
   await clock.settle()
-  expect(treeRows(await ui.drawn()).rows[0]?.id).toBe(`${a}/src`)
+  expect(treeRows(await ui.drawn()).rows[0]?.id.replace(/^[A-Za-z]:/, '')).toBe(`${a}/src`)
   await $.tool.call({ tool: 'Edit', file_path: `${b}/b.ts`, old_string: 'a', new_string: 'b' })
   await clock.settle()
   expect(ran.some(r => r[0] === 'toast' && (r[1] ?? '').includes('wrote outside'))).toBe(false)
