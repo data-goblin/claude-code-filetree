@@ -381,7 +381,7 @@ function peekOf(tree: unknown): RowsProps & { preview: NonNullable<RowsProps['pr
 }
 
 const wheelDown = { component: 'Pane', requestId: 'filetree', by: 1, offset: 1, bodyRows: 20, contentRows: 100, origin: { kind: 'person' } } satisfies UiScrollInput
-const hostTool = (input: { tool: 'PowerShell' | 'Grep' | 'Glob'; [field: string]: unknown }) => input as unknown as Parameters<Engine['tool']['call']>[0]
+const hostTool = (input: { tool: string; [field: string]: unknown }) => input as unknown as Parameters<Engine['tool']['call']>[0]
 
 const STAMP = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/
 const NERD = /[\u{e000}-\u{f8ff}\u{f0000}-\u{fffff}]/u
@@ -6325,8 +6325,8 @@ test('Follow work: edits by a subagent in another repo never move Claude, the sa
   const a = '/home/k/a', b = '/home/k/b'
   const ran: Ran = []
   const { ui, edits, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
-  for (const f of ['b.ts', 'c.ts']) await $.tool.call({ tool: 'Edit', file_path: `${b}/${f}`, old_string: 'a', new_string: 'b', agentId: 'sub-1' } as unknown as Parameters<Engine['tool']['call']>[0])
-  await $.tool.call({ tool: 'Bash', command: `touch ${b}/b.ts ${b}/c.ts`, agentId: 'sub-1' } as unknown as Parameters<Engine['tool']['call']>[0])
+  for (const f of ['b.ts', 'c.ts']) await $.tool.call(hostTool({ tool: 'Edit', file_path: `${b}/${f}`, old_string: 'a', new_string: 'b', agentId: 'sub-1' }))
+  await $.tool.call(hostTool({ tool: 'Bash', command: `touch ${b}/b.ts ${b}/c.ts`, agentId: 'sub-1' }))
   await clock.advance(1000)
   await clock.settle()
   expect(ran.some(r => r[0] === 'cd')).toBe(false)
@@ -6339,7 +6339,7 @@ test('Follow work: subagent writes in the current repo still weigh against two e
   const a = '/home/k/a', b = '/home/k/b'
   const ran: Ran = []
   const { ui, edits, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
-  for (const f of ['a.ts', 'src/x.ts', 'src/y.ts']) await $.tool.call({ tool: 'Edit', file_path: `${a}/${f}`, old_string: 'a', new_string: 'b', agentId: 'sub-1' } as unknown as Parameters<Engine['tool']['call']>[0])
+  for (const f of ['a.ts', 'src/x.ts', 'src/y.ts']) await $.tool.call(hostTool({ tool: 'Edit', file_path: `${a}/${f}`, old_string: 'a', new_string: 'b', agentId: 'sub-1' }))
   await clock.settle()
   await edits(b)
   expect(ran.some(r => r[0] === 'cd')).toBe(false)
