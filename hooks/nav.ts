@@ -149,7 +149,7 @@ export async function pressHeader($: EngineInterface, id: string): Promise<void>
   if (id === 'up') {
     await reroot($, dirname(t.root))
   } else if (id === 'cwd') {
-    await reroot($, await cwdOf($), true)
+    await reroot($, await cwdOf($), 'cwd')
   } else if (id === 'refresh') {
     const spin = ++ui.reloading
     const began = await $.clock.now()

@@ -141,6 +141,8 @@ Follow work is described in [Claude activity](docs/activity.md).
 
 Open at start applies to every new session, `/clear` included. When you open or close the tree with `/filetree`, that choice lasts until the next `/clear`. After `/clear`, the tree is open or closed as Open at start says.
 
+Pinned root opens the tree on one folder at every session start, `/clear` and resume. While the pin is active, `/cd` and Follow work leave the tree there, and `/filetree` or `/filetree open` show or hide it without moving it. A `z` jump, Up, the cwd button, a double-clicked folder or `/filetree <path>` re-root it for the session, and changing another setting keeps that root. A relative, missing or removed path falls back to the working directory with one toast.
+
 ## Requirements
 
 ```yaml

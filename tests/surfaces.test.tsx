@@ -4219,6 +4219,115 @@ test('a z jump releases the configured pin: after it, Follow work moves the tree
   await ui.unmount()
 })
 
+test('Pinned root: /clear and resume return to the pin after a hand re-root, and cwd button survives bare /filetree and /filetree open', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/a/src' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  const { ui, root, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await $.command.run(fullscreen(b))
+  await clock.settle()
+  expect(await root()).toBe(`${b}/b.ts`)
+  await $.session.end({ reason: 'clear', sessionId: 'test-session', resume: { id: 'test-session' } })
+  await clock.advance(10)
+  await clock.settle()
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await $.command.run(fullscreen(b))
+  await clock.settle()
+  await $.session.end({ reason: 'resume', sessionId: 'test-session', resume: { id: 'other-session' } })
+  await clock.advance(10)
+  await clock.settle()
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await ui.post({ press: true }, { in: 'button-cwd' })
+  await clock.settle()
+  expect(await root()).toBe(`${a}/src`)
+  await $.command.run(fullscreen('open'))
+  await clock.settle()
+  expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('with Pinned root empty, bare /filetree open returns to cwd and follows /cd again', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, root, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  await $.command.run(fullscreen(b))
+  await clock.settle()
+  expect(await root()).toBe(`${b}/b.ts`)
+  await $.command.run(fullscreen('open'))
+  await clock.settle()
+  expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('Pinned root: plugin reload keeps a hand root and does not repeat an invalid-pin toast', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/a/src' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, root, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  await $.command.run(fullscreen(b))
+  await clock.settle()
+  expect(await root()).toBe(`${b}/b.ts`)
+  await $.session.start({ cwd: a, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  expect(await root()).toBe(`${b}/b.ts`)
+  await ui.unmount()
+})
+
+test('Pinned root: symlink resolves to realPath, deleted pin falls back to cwd with one toast, and edits in cwd repo skip the outside warning', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/link' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b', link = '/home/k/link'
+  const w = WORK_WORLD(b, a)
+  w.dirs[a] = [['src', 'dir'], ['a.ts', 'file']]
+  w.real = { [link]: a }
+  const ran: Ran = []
+  const clock = world(on, w, ran)
+  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  await $.session.start({ cwd: b, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  expect(treeRows(await ui.drawn()).rows[0]?.id).toBe(`${a}/src`)
+  await $.tool.call({ tool: 'Edit', file_path: `${b}/b.ts`, old_string: 'a', new_string: 'b' })
+  await clock.settle()
+  expect(ran.some(r => r[0] === 'toast' && (r[1] ?? '').includes('wrote outside'))).toBe(false)
+  delete w.real[link]
+  await $.session.end({ reason: 'clear', sessionId: 'test-session', resume: { id: 'test-session' } })
+  await clock.advance(10)
+  await clock.settle()
+  expect(treeRows(await ui.drawn()).rows[0]?.id).toBe(`${b}/src`)
+  expect(ran.filter(r => r[0] === 'toast' && (r[1] ?? '').includes('is not a folder'))).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('Follow work with Pinned root: declined /cd fires no toast, and moving into the pin skips the stays-on-pin toast', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/b' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const w = WORK_WORLD(a, b)
+  const ran: Ran = []
+  let allowCd = false
+  const clock = world(on, w, ran)
+  on('command.run', async (_$, e, next) => {
+    if (e.command !== 'cd') return next(e)
+    ran.push(['cd', e.args])
+    if (allowCd) w.cwd = e.args
+    return {}
+  })
+  await $.session.start({ cwd: a, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  for (const f of ['b.ts', 'c.ts']) await $.tool.call({ tool: 'Edit', file_path: `${b}/${f}`, old_string: 'a', new_string: 'b' })
+  await clock.advance(1000)
+  await clock.settle()
+  expect(ran.some(r => r[0] === 'toast')).toBe(false)
+  allowCd = true
+  await clock.advance(200_000)
+  for (const f of ['b.ts', 'c.ts']) await $.tool.call({ tool: 'Edit', file_path: `${b}/${f}`, old_string: 'a', new_string: 'b' })
+  await clock.advance(1000)
+  await clock.settle()
+  expect(ran.some(r => r[0] === 'toast' && (r[1] ?? '').includes('stays on its Pinned root'))).toBe(false)
+  expect(ran.some(r => r[0] === 'toast' && (r[1] ?? '').includes('Claude moved to'))).toBe(true)
+  await ui.unmount()
+})
+
 test('Follow work on Windows: edits under another drive-letter repo count as work and move Claude there', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const a = 'C:/Users/k/a', b = 'C:/Users/k/b'
   const ran: Ran = []

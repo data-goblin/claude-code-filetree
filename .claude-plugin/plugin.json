@@ -91,7 +91,7 @@
     "work": {
       "type": "string",
       "title": "Follow work",
-      "description": "on: when Claude writes two or more times in another git repo within a few minutes (a linked worktree of the current repo counts as that repo; writes by subagents or Workflow agents weigh toward which repo leads but never move the session on their own), the session moves there with /cd at the end of a turn (or while idle) and the tree follows; at most once every two minutes, never while several repos are equally busy, and never into temp folders, ~/.claude, ~/.config or the agents vault. off: the session and the tree never move to another repo; reads alone never move them either way. With Jump moves Claude set to tree, only the tree moves.",
+      "description": "on: when Claude writes two or more times in another git repo within a few minutes (a linked worktree of the current repo counts as that repo; writes by subagents or Workflow agents weigh toward which repo leads but never move the session on their own), the session moves there with /cd at the end of a turn (or while idle) and the tree follows; at most once every two minutes, never while several repos are equally busy, and never into temp folders, ~/.claude, ~/.config or the agents vault. off: the session and the tree never move to another repo; reads alone never move them either way. With Jump moves Claude set to tree, only the tree moves. With Pinned root active, /cd still moves the session while the tree stays on the pin, and with Jump moves Claude set to tree neither moves.",
       "default": "on",
       "options": [
         "on",
@@ -111,7 +111,7 @@
     "root": {
       "type": "string",
       "title": "Pinned root",
-      "description": "Empty: the tree shows the session's working directory and moves with /cd. An absolute folder path, or one starting with ~: the tree opens there at session start and after /clear, and stays there when the session moves with /cd or Follow work. A z jump, Up, the cwd button, a double-clicked folder or /filetree <path> re-root the tree by hand for the session, and Follow work may move it again after that; /filetree alone shows or hides it without moving it. A change here applies at once. A relative path, or a path that is not a folder, is reported once and the working directory shows instead.",
+      "description": "Empty: the tree shows the session's working directory and moves with /cd. An absolute folder path, or one starting with ~: the tree opens there at session start, /clear and resume, and stays there when the session moves with /cd or Follow work. A z jump, Up, the cwd button, a double-clicked folder or /filetree <path> re-root the tree for the session, and Follow work may move it again after that; /filetree and /filetree open show or hide it without moving it. A change here applies at once; changing another setting keeps the current root. A relative path, or a path that is not a folder or goes missing, is reported once and the working directory shows instead.",
       "default": ""
     },
     "focus": {

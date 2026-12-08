@@ -10,13 +10,13 @@ import { allGuards, GUARD_TOOLS, guardIn, loadGuards, noteOutside, guardFor } fr
 import { emptyTree, inside, posix, relative, useDrives } from './tree'
 import { scrollShortcuts } from './keys'
 import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump } from './state'
-import { exists, shortPath, cwdOf, has, strings, openPane } from './util'
+import { exists, shortPath, cwdOf, has, strings } from './util'
 import { get, patch, setActivities, activities } from './store'
 import { readConfig, isButtonKey, syncAgeTick } from './buttons'
 import { watchTree, sinceNow } from './listing'
 import { type Job, gitChanged, headOf, type Pending, startGit, finishGit, failAll, bashOutputOf, outcomes, proven, sync, settleBackground } from './gitstate'
 import { scheduleScan, touched, reveal } from './activity'
-import { reset, followCwd, settleRoot, applyStart, startRoot, homeRoot } from './root'
+import { bootRoot, openTree, followCwd, settleRoot, applyStart } from './root'
 import { picks } from './select'
 import { grepOn } from './grep'
 import { scrollSplit, scrollPreview } from './preview'
@@ -40,7 +40,7 @@ export const register: Register = (on, options) => {
     guarding.guardsLoaded = null
     void loadGuards($)
     tree.cached ??= { ...emptyTree(''), ...(await $.state.get(TREE)).value }
-    await $.command.register({ name: 'filetree', description: 'Show or hide the file tree; args: [path | open | keys] (no path = cwd, open = never hide, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
+    await $.command.register({ name: 'filetree', description: 'Show or hide the file tree; args: [path | open | keys] (no path = cwd unless Pinned root is set, open = never hide, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
     if (settings.transparentAsked) {
       const version = await $.session.version().then(v => v.version, () => '')
       if (canClearPane(version)) clearPane()
@@ -76,8 +76,7 @@ export const register: Register = (on, options) => {
       if (t.flashOn) await patch($, () => ({ flash: [], flashDim: [], flashOn: false, flashTones: {} }))
       if (t.preview) await patch($, () => ({ preview: '', previewTop: 0 }))
       await setActivities($, cur => cur.map(a => (a.state === 'running' ? { ...a, state: 'failed', label: `${a.kind} interrupted` } : a)))
-      const start = await startRoot($)
-      const shown = !t.root || t.nodes.length === 0 || t.root !== start ? reset($, start, false, ready) : ready.then(() => (settings.noDock ? undefined : openPane($, t.root)))
+      const shown = bootRoot($, t, ready)
       await ready
       syncAgeTick($)
       gitPoll?.cancel()
@@ -109,10 +108,8 @@ export const register: Register = (on, options) => {
     if (terminal && e.presentation.columns < 110) return { text: 'filetree shows in the sidebar, which needs a terminal at least 110 columns wide. Widen it, then run /filetree.' }
     settings.noDock = false
     const arg = given === 'open' ? '' : given
-    const root = arg ? resolve(await cwdOf($), arg, machine.home) : await homeRoot($)
-    if (arg) tree.follow = tree.pinned = false
-    await reset($, root, settings.focusOnOpen || given !== '' || mine?.isPlaced === true)
-    return { text: `File tree on ${shortPath(root)}${tree.follow ? ' (moves with the cwd)' : ''}.` }
+    const root = await openTree($, arg, settings.focusOnOpen || given !== '' || mine?.isPlaced === true)
+    return { text: `File tree on ${shortPath(root)}${tree.mode === 'cwd' ? ' (moves with the cwd)' : ''}.` }
   })
 
   on('tool.call', async ($, e, next) => {
@@ -154,7 +151,7 @@ export const register: Register = (on, options) => {
         vcs.queuedReads.push(...reads)
         scheduleScan($, { ...job, actions: proven(pending, results) })
       })()
-      if (tree.follow && /(^|[;&|\s])(cd|pushd|popd)(\s|$)/.test(command)) $.clock.after(400, () => void followCwd($))
+      if (tree.mode === 'cwd' && /(^|[;&|\s])(cd|pushd|popd)(\s|$)/.test(command)) $.clock.after(400, () => void followCwd($))
       if (!result.isError) void noteWork($, shellPaths(command, cwd, machine.home), shellWrites(command), Boolean(e.agentId))
     } else {
       const file =

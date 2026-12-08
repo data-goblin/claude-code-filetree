@@ -3,7 +3,7 @@ import type { Target } from './open'
 import { parsePalette, type Palette } from './palette'
 import type { Change, Clock, DateFormat } from './tree'
 import type { TermColors } from './term'
-import type { FileTree } from '../types'
+import type { FileTree, RootMode } from '../types'
 import type { Timer } from 'claude-code'
 import type { Touch } from './work'
 import type { Guards } from './guard'
@@ -126,8 +126,7 @@ type Tree = {
   snapshot: Timer | null
   watcher: { key: string; stop: () => void } | null
   searchIndex: { root: string; paths: Promise<Indexed> } | null
-  follow: boolean
-  pinned: boolean
+  mode: RootMode
 }
 
 export const tree: Tree = {
@@ -135,8 +134,7 @@ export const tree: Tree = {
   snapshot: null,
   watcher: null,
   searchIndex: null,
-  follow: true,
-  pinned: false,
+  mode: 'cwd',
 }
 
 type Vcs = {

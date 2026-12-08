@@ -8,7 +8,7 @@ flowchart TB
   B --> E[Right column: date, size, lines or files]
 ```
 
-- File tree of the cwd, or of a folder pinned with `/filetree <path>`, with search across unopened folders, case-sensitive or by regular expression, scoped to one folder, with the matched characters highlighted in each result, and sortable Name, Git and value column headers
+- File tree of the cwd, a folder set in the Pinned root setting, or one picked with `/filetree <path>`, with search across unopened folders, case-sensitive or by regular expression, scoped to one folder, with the matched characters highlighted in each result, and sortable Name, Git and value column headers
 - Right column cycles date, age, size, lines of code and number of files from the header button, which saves the one it stops on, with git counts in their own columns beside it; a folder's date is its newest file, written year-month-day, day-month or month-day on a 24h or 12h clock by the Date format and Clock settings
 - Folder values are worked out in the background, two folders at a time; a Bash command that writes refreshes them, but a scan already running carries on, and a folder whose scan ran out of time (15 seconds, three tries) stays blank until a file under it changes or you press refresh
 - The eye button hides or shows dotfiles and dot-folders in the tree, its search and its shimmer; it writes the Hidden files setting, as the right column button writes Right column (the age column included), so a new session starts the way you left it; when /config refuses the write, the button keeps its old state and a toast says why

@@ -5,7 +5,7 @@ import { settings, machine, working, tree } from './state'
 import { canCd } from './jump'
 import { cwdOf, shortPath } from './util'
 import { get } from './store'
-import { reset, reroot, followCwd } from './root'
+import { reroot, followCwd } from './root'
 
 export type Touch = { repo: string; write: boolean; at: number; common?: string; agent?: boolean }
 type Repo = { top: string; common: string }
@@ -76,7 +76,7 @@ async function commonOf($: EngineInterface, dir: string, line: string): Promise<
   return posix((await $.fs.stat(path, { resolve: true }).catch(() => undefined))?.realPath ?? path)
 }
 
-async function repoOf($: EngineInterface, path: string): Promise<Repo | null> {
+export async function repoOf($: EngineInterface, path: string): Promise<Repo | null> {
   const now = await $.clock.now()
   const known = workRepos.get(path)
   if (known && now - known.at < REPO_TTL_MS) return known.found
@@ -111,6 +111,7 @@ export async function considerWork($: EngineInterface): Promise<void> {
   if (!settings.followWork || workDeciding) return
   workDeciding = true
   try {
+    if (tree.mode === 'pinned') await followCwd($)
     const moves = settings.jumpMovesClaude && (await canCd($))
     const base = moves ? await cwdOf($) : (await get($)).root
     const here = await repoOf($, base)
@@ -119,17 +120,24 @@ export async function considerWork($: EngineInterface): Promise<void> {
     const touches = here ? working.workTouches.map(t => (t.common === here.common ? { ...t, repo: current } : t)) : working.workTouches
     const repo = pickRepo(touches, current, now, working.workLast)
     if (!repo || inside(repo, base)) return
-    if (!moves && tree.pinned) return
-    working.workLast = now
     if (!moves) {
+      if (tree.mode === 'pinned') return
+      working.workLast = now
       await reroot($, repo)
       return
     }
+    working.workLast = now
     $.clock.after(0, async () => {
       try {
         await $.command.run({ command: 'cd', args: repo })
-        void $.ui.toast(tree.pinned ? `Claude moved to ${shortPath(repo)}; the tree stays on its Pinned root` : `filetree moved to the cwd`)
-        $.clock.after(400, () => void (tree.pinned ? undefined : tree.follow ? followCwd($) : reset($, repo)))
+        if (!inside(repo, await cwdOf($))) return
+        const t = await get($)
+        if (tree.mode === 'pinned') {
+          void $.ui.toast(inside(t.root, repo) ? `Claude moved to ${shortPath(repo)}` : `Claude moved to ${shortPath(repo)}; the tree stays on its Pinned root`)
+          return
+        }
+        void $.ui.toast(`filetree moved to the cwd`)
+        $.clock.after(400, () => void (tree.mode === 'cwd' ? followCwd($) : reroot($, repo, 'cwd')))
       } catch (error) {
         void $.ui.toast(`could not move Claude to ${shortPath(repo)}: ${error instanceof Error ? error.message : String(error)}`)
       }
