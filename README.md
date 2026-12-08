@@ -6,7 +6,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.306-D97757?logo=claude&logoColor=fff" alt="Claude Code 2.1.306 or newer">
-  <img src="https://img.shields.io/badge/version-0.9.2-blue" alt="Version">
+  <img src="https://img.shields.io/badge/version-0.10.0-blue" alt="Version">
   <img src="https://img.shields.io/badge/type-mod-6f42c1" alt="Claude Code mod">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
 </p>
@@ -61,7 +61,7 @@ An install fails with `Unrecognized key: "options"` on Claude Code older than 2.
 
 ## Features
 
-- File tree of the cwd or a pinned folder, with Git, size, line count and date columns; a folder too big to scan stays blank until something in it changes ([tree](docs/tree.md))
+- File tree of the cwd or a pinned folder, with Git, size, line count and date columns ([tree](docs/tree.md))
 - Collapse all, and expand all up to three levels deep ([tree](docs/tree.md))
 - Symlink arrows, a brain on agent instruction files, and Nerd Font, plain or text glyphs ([tree](docs/tree.md))
 - Search by name across unopened folders, by case or regular expression, scoped to one folder ([search](docs/search.md))
@@ -107,10 +107,12 @@ Jump moves Claude: tree and Claude | tree
 Right-click copies: relative | absolute
 Follow work:      on | off
 Open at start:    on | off
+Pinned root:      empty | an absolute folder path (~ allowed)
 Focus on open:    on | off
 Right column:     date | age | size | loc | files
 Date format:      year-month-day | day-month | month-day
 Clock:            24h | 12h
+Age style:        short | words
 Long file:        500 | a line count | off
 Remote branch:    off | on
 Hints:            on | off
@@ -132,6 +134,8 @@ Palette:          key=#hex pairs over the terminal colors
 Glyphs:           auto | nerd | plain | text
 ```
 
+In the tree, `e` switches the right column between the age and the exact date and time. From a column that shows no time, such as size, `e` switches to the age.
+
 In the terminal the accent colors folders, the root, the cursor, search matches and the top-level boxes of the cells treemap. It is the terminal's bright blue with a dark Claude theme and its blue with a light one. `accent=#hex` in Palette sets another color for all of them.
 
 Transparent background needs Claude Code 2.1.311 or newer. On an older one the setting does nothing and filetree says so at session start. It clears the pane in the terminal; the Desktop app keeps painting `bg` from Palette.
@@ -139,6 +143,8 @@ Transparent background needs Claude Code 2.1.311 or newer. On an older one the s
 Follow work is described in [Claude activity](docs/activity.md).
 
 Open at start applies to every new session, `/clear` included. When you open or close the tree with `/filetree`, that choice lasts until the next `/clear`. After `/clear`, the tree is open or closed as Open at start says.
+
+Pinned root keeps the tree on one folder in every session, while `/cd` and Follow work move Claude.
 
 ## Requirements
 

@@ -49,6 +49,9 @@ type World = {
   locAbortOnce?: string[]
   listFails?: Record<string, number>
   tops?: Record<string, string>
+  commons?: Record<string, string>
+  oldGit?: boolean
+  commonLines?: Record<string, string>
   real?: Record<string, string>
   grep?: string
   bytes?: Record<string, string>
@@ -196,7 +199,13 @@ function world(on: On, w: World, ran: Ran) {
       if (verb === 'rev-parse' && w.tops) {
         const dir = norm(argv[3] ?? '')
         const top = Object.keys(w.tops).filter(k => dir === k || dir.startsWith(`${k}/`)).sort((x, y) => y.length - x.length)[0]
-        return top ? ok(`\n${w.tops[top]}\n`) : { value: { exitCode: 128, stdout: '', stderr: 'not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }
+        if (dirOf(dir.slice(0, dir.lastIndexOf('/')))?.some(([n, kind]) => n === dir.slice(dir.lastIndexOf('/') + 1) && kind === 'file')) return { value: { exitCode: 128, stdout: '', stderr: `cannot change to '${dir}': Not a directory`, isStdoutTruncated: false, isStderrTruncated: false } }
+        const absolute = argv.includes('--path-format=absolute') && !w.oldGit
+        const shared = w.commons?.[top ?? ''] ?? `${top}/.git`
+        const own = w.real?.[`${top}/.git`] ?? `${top}/.git`
+        const common = w.commons && argv.includes('--git-common-dir') ? `${w.oldGit ? (w.commonLines?.[top ?? ''] ?? (shared !== own ? shared : '.git')) : absolute ? shared : '.git'}\n` : ''
+        const echoed = w.oldGit && argv.includes('--path-format=absolute') ? '--path-format=absolute' : ''
+        return top ? ok(`${echoed}\n${w.tops[top]}\n${common}`) : { value: { exitCode: 128, stdout: '', stderr: 'not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }
       }
       if (verb === 'rev-parse') return w.top ? ok(`\n${w.top}\n`) : { value: { exitCode: 128, stdout: '', stderr: 'not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }
       if (verb === 'status') return ok(w.status)
@@ -372,7 +381,7 @@ function peekOf(tree: unknown): RowsProps & { preview: NonNullable<RowsProps['pr
 }
 
 const wheelDown = { component: 'Pane', requestId: 'filetree', by: 1, offset: 1, bodyRows: 20, contentRows: 100, origin: { kind: 'person' } } satisfies UiScrollInput
-const hostTool = (input: { tool: 'PowerShell' | 'Grep' | 'Glob'; [field: string]: unknown }) => input as unknown as Parameters<Engine['tool']['call']>[0]
+const hostTool = (input: { tool: string; [field: string]: unknown }) => input as unknown as Parameters<Engine['tool']['call']>[0]
 
 const STAMP = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/
 const NERD = /[\u{e000}-\u{f8ff}\u{f0000}-\u{fffff}]/u
@@ -2251,6 +2260,38 @@ test('age column: files show how long ago they changed, the toggle swaps ages fo
   shown = await texts(ui)
   expect(shown).toContain(' 3m')
   expect(shown).toContain(' 15m')
+  await ui.unmount()
+})
+
+test('the e key flips the Modified column between words and the exact date and time, and brings words back from sizes', { timeoutMs: 20_000, options: { column: 'size', ageStyle: 'words' } }, async ($, on) => {
+  const ran: Ran = []
+  const root = '/home/k/proj'
+  const now = 1_800_000_000_000
+  const clock = world(on, {
+    os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root,
+    dirs: { [root]: [['recent.ts', 'file'], ['old.ts', 'file']] },
+    mtimes: { [`${root}/recent.ts`]: now - 12 * 60_000, [`${root}/old.ts`]: now - 200 * 86_400_000 },
+    status: '## main\0', numstat: '',
+  }, ran)
+  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  let shown = await texts(ui)
+  expect(shown).not.toContain('12 minutes ago')
+  await ui.press({ key: 'hk-e' })
+  await clock.settle()
+  shown = await texts(ui)
+  expect(shown).toContain('12 minutes ago')
+  expect(shown).toMatch(STAMP)
+  await ui.press({ key: 'hk-e' })
+  await clock.settle()
+  shown = await texts(ui)
+  expect(shown).not.toContain('12 minutes ago')
+  expect([...shown.matchAll(new RegExp(STAMP, 'g'))].length).toBe(2)
+  await ui.press({ key: 'hk-e' })
+  await clock.settle()
+  expect(await texts(ui)).toContain('12 minutes ago')
   await ui.unmount()
 })
 
@@ -4152,12 +4193,273 @@ test('Follow work with Jump moves Claude set to tree: the tree moves to the busy
   await ui.unmount()
 })
 
+test('Follow work with a Pinned root: two edits in another repo move Claude there with /cd, and the tree stays on the pin', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/a/src' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, root, edits } = await workSession($, on, WORK_WORLD(a, b), ran)
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await edits(b)
+  expect(ran).toContainEqual(['cd', b])
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await ui.unmount()
+})
+
+test('Follow work with a Pinned root and Jump moves Claude set to tree: neither Claude nor the tree moves', { timeoutMs: 20_000, options: { glyphs: 'plain', jump: 'tree', root: '/home/k/a/src' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, root, edits, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  for (let i = 0; i < 3; i++) { await edits(b); await clock.advance(20_000) }
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await ui.unmount()
+})
+
+test('a relative Pinned root is refused: one toast names it and the tree shows the working directory', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '..' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, root, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  expect(await root()).toBe(`${a}/src`)
+  expect(ran.filter(r => r[0] === 'toast' && (r[1] ?? '').includes('not an absolute path'))).toHaveLength(1)
+  await $.command.run(fullscreen(''))
+  await clock.settle()
+  await $.command.run(fullscreen(''))
+  await clock.settle()
+  expect(await root()).toBe(`${a}/src`)
+  expect(ran.filter(r => r[0] === 'toast' && (r[1] ?? '').includes('not an absolute path'))).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('a z jump releases the configured pin: after it, Follow work moves the tree again', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const w = WORK_WORLD(a, b)
+  w.dirs['/home/k'] = [['a', 'dir'], ['b', 'dir']]
+  w.exits = { zoxide: [127, 'zoxide: not found'] }
+  const ran: Ran = []
+  const { ui, root, edits, clock } = await workSession($, on, w, ran)
+  expect(await root()).toBe('/home/k/a')
+  await ui.post({ key: 'z' }, { in: 'rows' })
+  await clock.settle()
+  await ui.post({ key: 'b' }, { in: 'rows' })
+  await clock.settle()
+  await ui.post({ key: 'return' }, { in: 'rows' })
+  await clock.settle()
+  expect(await root()).toBe(`${b}/b.ts`)
+  await clock.advance(200_000)
+  await edits(a)
+  expect(ran).toContainEqual(['cd', a])
+  expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('Pinned root: /clear and resume return to the pin after a hand re-root, and cwd button survives bare /filetree and /filetree open', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/a/src' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  const { ui, root, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await $.command.run(fullscreen(b))
+  await clock.settle()
+  expect(await root()).toBe(`${b}/b.ts`)
+  await $.session.end({ reason: 'clear', sessionId: 'test-session', resume: { id: 'test-session' } })
+  await clock.advance(10)
+  await clock.settle()
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await $.command.run(fullscreen(b))
+  await clock.settle()
+  await $.session.end({ reason: 'resume', sessionId: 'test-session', resume: { id: 'other-session' } })
+  await clock.advance(10)
+  await clock.settle()
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await ui.post({ press: true }, { in: 'button-cwd' })
+  await clock.settle()
+  expect(await root()).toBe(`${a}/src`)
+  await $.command.run(fullscreen('open'))
+  await clock.settle()
+  expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('with Pinned root empty, bare /filetree open returns to cwd and follows /cd again', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, root, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  await $.command.run(fullscreen(b))
+  await clock.settle()
+  expect(await root()).toBe(`${b}/b.ts`)
+  await $.command.run(fullscreen('open'))
+  await clock.settle()
+  expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('Pinned root: plugin reload keeps a hand root and does not repeat an invalid-pin toast', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/a/src' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, root, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  await $.command.run(fullscreen(b))
+  await clock.settle()
+  expect(await root()).toBe(`${b}/b.ts`)
+  await $.session.start({ cwd: a, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  expect(await root()).toBe(`${b}/b.ts`)
+  await ui.unmount()
+})
+
+test('Pinned root: symlink resolves to realPath, deleted pin falls back to cwd with one toast, and edits in cwd repo skip the outside warning', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/link' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b', link = '/home/k/link'
+  const w = WORK_WORLD(b, a)
+  w.dirs[a] = [['src', 'dir'], ['a.ts', 'file']]
+  w.real = { [link]: a }
+  const ran: Ran = []
+  const clock = world(on, w, ran)
+  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  await $.session.start({ cwd: b, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  expect(treeRows(await ui.drawn()).rows[0]?.id.replace(/^[A-Za-z]:/, '')).toBe(`${a}/src`)
+  await $.tool.call({ tool: 'Edit', file_path: `${b}/b.ts`, old_string: 'a', new_string: 'b' })
+  await clock.settle()
+  expect(ran.some(r => r[0] === 'toast' && (r[1] ?? '').includes('wrote outside'))).toBe(false)
+  delete w.real[link]
+  await $.session.end({ reason: 'clear', sessionId: 'test-session', resume: { id: 'test-session' } })
+  await clock.advance(10)
+  await clock.settle()
+  expect(treeRows(await ui.drawn()).rows[0]?.id).toBe(`${b}/src`)
+  expect(ran.filter(r => r[0] === 'toast' && (r[1] ?? '').includes('is not a folder'))).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('Follow work with Pinned root: declined /cd fires no toast, and moving into the pin skips the stays-on-pin toast', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/b' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const w = WORK_WORLD(a, b)
+  const ran: Ran = []
+  let allowCd = false
+  const clock = world(on, w, ran)
+  on('command.run', async (_$, e, next) => {
+    if (e.command !== 'cd') return next(e)
+    ran.push(['cd', e.args])
+    if (allowCd) w.cwd = e.args
+    return {}
+  })
+  await $.session.start({ cwd: a, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  for (const f of ['b.ts', 'c.ts']) await $.tool.call({ tool: 'Edit', file_path: `${b}/${f}`, old_string: 'a', new_string: 'b' })
+  await clock.advance(1000)
+  await clock.settle()
+  expect(ran.some(r => r[0] === 'toast')).toBe(false)
+  allowCd = true
+  await clock.advance(200_000)
+  for (const f of ['b.ts', 'c.ts']) await $.tool.call({ tool: 'Edit', file_path: `${b}/${f}`, old_string: 'a', new_string: 'b' })
+  await clock.advance(1000)
+  await clock.settle()
+  expect(ran.some(r => r[0] === 'toast' && (r[1] ?? '').includes('stays on its Pinned root'))).toBe(false)
+  expect(ran.some(r => r[0] === 'toast' && (r[1] ?? '').includes('Claude moved to'))).toBe(true)
+  await ui.unmount()
+})
+
 test('Follow work on Windows: edits under another drive-letter repo count as work and move Claude there', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const a = 'C:/Users/k/a', b = 'C:/Users/k/b'
   const ran: Ran = []
   const { ui, edits } = await workSession($, on, WORK_WORLD(a, b, 'win32'), ran)
   await edits(b)
   expect(ran).toContainEqual(['cd', b])
+  await ui.unmount()
+})
+
+const WORKTREE_WORLD = (a: string, wt: string, b: string): World => {
+  const w = WORK_WORLD(a, b)
+  w.dirs[wt] = [['b.ts', 'file'], ['c.ts', 'file']]
+  w.tops = { [a]: a, [wt]: wt, [b]: b }
+  w.commons = { [a]: `${a}/.git`, [wt]: `${a}/.git` }
+  return w
+}
+
+test('Follow work: two edits in a linked worktree of the current repo never move Claude there', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, root, edits, clock } = await workSession($, on, WORKTREE_WORLD(a, wt, b), ran)
+  for (let i = 0; i < 3; i++) { await edits(wt); await clock.advance(20_000) }
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('Follow work on a git without --path-format: the echoed flag and a relative .git still tie a linked worktree to the current repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
+  const w = WORKTREE_WORLD(a, wt, b)
+  w.oldGit = true
+  const ran: Ran = []
+  const { ui, root, edits, clock } = await workSession($, on, w, ran)
+  for (let i = 0; i < 3; i++) { await edits(wt); await clock.advance(20_000) }
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('Follow work on a git without --path-format: a main checkout whose .git is a symlink still ties its linked worktree to it', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b', store = '/home/k/store/a.git'
+  const w = WORKTREE_WORLD(a, wt, b)
+  w.oldGit = true
+  w.real = { [`${a}/.git`]: store }
+  w.dirs[store] = []
+  w.commons = { [a]: store, [wt]: store }
+  const ran: Ran = []
+  const { ui, root, edits, clock } = await workSession($, on, w, ran)
+  for (let i = 0; i < 3; i++) { await edits(wt); await clock.advance(20_000) }
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  expect(await root()).toBe(`${a}/src`)
+  await ui.unmount()
+})
+
+test('Follow work on a git without --path-format: writes to ../notes.md from a worktree nested in its main checkout count for the current repo, so they never tip a move to a third repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const m = '/home/k/m', wt = `${m}/.claude/worktrees/w`, b = '/home/k/b'
+  const w = WORK_WORLD(wt, b)
+  w.oldGit = true
+  w.dirs[wt] = [['b.ts', 'file'], ['c.ts', 'file']]
+  w.dirs[`${wt}/..`] = [['w', 'dir'], ['notes.md', 'file']]
+  w.dirs[`${m}/.git`] = []
+  w.tops = { [wt]: wt, [`${wt}/..`]: m, [b]: b }
+  w.commons = { [wt]: `${m}/.git`, [`${wt}/..`]: `${m}/.git` }
+  w.commonLines = { [`${wt}/..`]: '../../.git' }
+  w.real = { [`${wt}/../../../.git`]: `${m}/.git` }
+  const ran: Ran = []
+  const { ui, edits } = await workSession($, on, w, ran)
+  await edits(wt)
+  for (let i = 0; i < 2; i++) await $.tool.call({ tool: 'Bash', command: 'touch ../notes.md' })
+  await edits(b)
+  await edits(b)
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  await ui.unmount()
+})
+
+test('Follow work: a worktree path reused for another repo is looked up again, so two edits there move Claude', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
+  const w = WORKTREE_WORLD(a, wt, b)
+  const ran: Ran = []
+  const { ui, edits, clock } = await workSession($, on, w, ran)
+  await edits(wt)
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  await clock.advance(200_000)
+  w.commons = { ...w.commons, [wt]: `${b}/.git` }
+  await edits(wt)
+  expect(ran).toContainEqual(['cd', wt])
+  await ui.unmount()
+})
+
+test('Follow work: writes in a linked worktree count for the current repo, so they never tip a move to a third repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
+  const w = WORKTREE_WORLD(a, wt, b)
+  w.dirs[a] = [['b.ts', 'file'], ['c.ts', 'file']]
+  const ran: Ran = []
+  const { ui, edits } = await workSession($, on, w, ran)
+  await edits(a)
+  await edits(wt)
+  await edits(b)
+  await edits(b)
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
   await ui.unmount()
 })
 
@@ -6217,3 +6519,28 @@ for (const [theme, folder] of [['dark', 'ansi256(12)'], ['light', 'ansi256(4)']]
     await ui.unmount()
   })
 }
+
+test('Follow work: edits by a subagent in another repo never move Claude, the same edits by Claude do', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, edits, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  for (const f of ['b.ts', 'c.ts']) await $.tool.call(hostTool({ tool: 'Edit', file_path: `${b}/${f}`, old_string: 'a', new_string: 'b', agentId: 'sub-1' }))
+  await $.tool.call(hostTool({ tool: 'Bash', command: `touch ${b}/b.ts ${b}/c.ts`, agentId: 'sub-1' }))
+  await clock.advance(1000)
+  await clock.settle()
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  await edits(b)
+  expect(ran).toContainEqual(['cd', b])
+  await ui.unmount()
+})
+
+test('Follow work: subagent writes in the current repo still weigh against two edits by Claude elsewhere, so Claude stays', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', b = '/home/k/b'
+  const ran: Ran = []
+  const { ui, edits, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
+  for (const f of ['a.ts', 'src/x.ts', 'src/y.ts']) await $.tool.call(hostTool({ tool: 'Edit', file_path: `${a}/${f}`, old_string: 'a', new_string: 'b', agentId: 'sub-1' }))
+  await clock.settle()
+  await edits(b)
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  await ui.unmount()
+})

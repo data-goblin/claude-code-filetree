@@ -1,12 +1,13 @@
 import { inside, relative, posix } from './tree'
 import type { EngineInterface } from 'claude-code'
-import { guarding, machine, previewing } from './state'
+import { guarding, machine, previewing, tree } from './state'
 import { get, patch } from './store'
 import { shortPath, cwdOf } from './util'
 import { realOf } from './listing'
 import { resolve } from './git'
 import { OUTSIDE } from './consts'
 import { loadPreview, parkPreview } from './preview'
+import { repoOf } from './work'
 
 export type Guards = Record<string, string[]>
 
@@ -101,8 +102,13 @@ export async function guardFor($: EngineInterface, path: string): Promise<string
 
 export async function noteOutside($: EngineInterface, file: string): Promise<void> {
   const t = await get($)
-  const abs = resolve(await cwdOf($), posix(file), machine.home)
+  const cwd = await cwdOf($)
+  const abs = resolve(cwd, posix(file), machine.home)
   if (!outsideOf(t.top || t.root, abs) || guarding.outside.includes(abs)) return
+  if (tree.mode === 'pinned') {
+    const own = (await repoOf($, cwd))?.top || cwd
+    if (own && inside(own, abs)) return
+  }
   guarding.outside = [...guarding.outside, abs]
   if (guarding.outside.length === 1) $.ui.toast(`Claude wrote outside ${shortPath(t.top || t.root)}: ${shortPath(abs)}. w lists these writes.`)
   if (previewing.previewed?.path === OUTSIDE) previewing.previewed = null

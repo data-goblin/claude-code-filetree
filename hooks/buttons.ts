@@ -118,15 +118,19 @@ async function save($: EngineInterface, name: ButtonName, value: string): Promis
   return result.deny ?? ''
 }
 
-export async function pressButton($: EngineInterface, name: ButtonName): Promise<void> {
+export async function pressButton($: EngineInterface, name: ButtonName, target?: string): Promise<void> {
   const button = BUTTONS[name]
   const was = button.read(await get($))
-  const to = button.next(was)
+  const to = target ?? button.next(was)
   await apply($, name, to)
   const deny = await save($, name, to)
   if (!deny) return
   await apply($, name, was)
   $.ui.toast(`${button.stays(was)}: ${deny}`)
+}
+
+export async function toggleTime($: EngineInterface): Promise<void> {
+  await pressButton($, 'column', BUTTONS.column.read(await get($)) === 'age' ? 'date' : 'age')
 }
 
 export async function readConfig($: EngineInterface): Promise<void> {

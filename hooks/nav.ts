@@ -2,12 +2,12 @@ import type { EngineInterface, RenderSurface } from 'claude-code'
 import type { FileNode } from '../types'
 import { flashing, ui, tree, zjump, previewing, mapping, marking } from './state'
 import { get, patch } from './store'
-import { pressButton } from './buttons'
+import { pressButton, toggleTime } from './buttons'
 import { loadDirs, watchTree } from './listing'
 import { DOUBLE_MS, SPIN_MS } from './consts'
 import { isGhost, rowsOf, sortBy } from './order'
 import { diffFile, peekTarget, toggleSplit, turnPage, scrollSplit } from './preview'
-import { reset } from './root'
+import { reroot } from './root'
 import { openFile, openTerminal, quickLook } from './editor'
 import { jumpKey, jumpOpen } from './jump'
 import { grepOn, grepNav, grepAct } from './grep'
@@ -63,8 +63,7 @@ export async function press($: EngineInterface, n: FileNode): Promise<void> {
 async function openNode($: EngineInterface, n: FileNode): Promise<void> {
   if (isGhost(await get($), n.id)) await diffFile($, n.id)
   else if (n.kind === 'dir') {
-    tree.follow = false
-    await reset($, n.id)
+    await reroot($, n.id)
   } else await openFile($, n.id)
 }
 
@@ -119,6 +118,7 @@ async function steer($: EngineInterface, key: string, shift = false, surface?: R
   } else if (key === 's') $.clock.after(50, () => focusPane($, t.root, 'q'))
   else if (key === 'backspace' && t.searchScope && !t.query) await scopeSearch($, '')
   else if (key === 'a') await pressHeader($, 'autocollapse')
+  else if (key === 'e') await toggleTime($)
   else if (key === 'n') await sortBy($, 'name')
   else if (key === 'g') await sortBy($, 'git')
   else if (key === 'm') await sortBy($, 'metric')
@@ -148,11 +148,9 @@ async function steer($: EngineInterface, key: string, shift = false, surface?: R
 export async function pressHeader($: EngineInterface, id: string): Promise<void> {
   const t = await get($)
   if (id === 'up') {
-    tree.follow = false
-    await reset($, dirname(t.root))
+    await reroot($, dirname(t.root))
   } else if (id === 'cwd') {
-    tree.follow = true
-    await reset($, await cwdOf($))
+    await reroot($, await cwdOf($), 'cwd')
   } else if (id === 'refresh') {
     const spin = ++ui.reloading
     const began = await $.clock.now()

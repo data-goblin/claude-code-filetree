@@ -1,6 +1,6 @@
 import type { PluginOptions } from 'claude-code'
 import { settings, ui } from './state'
-import { dateFormat, clockSetting } from './tree'
+import { dateFormat, clockSetting, ageStyle } from './tree'
 import { parsePalette } from './palette'
 import { diffGroups } from './diff'
 import { terminalTarget } from './open'
@@ -30,6 +30,7 @@ export function readOptions(options: PluginOptions): void {
   settings.followWork = options?.work !== 'off'
   settings.dateSetting = dateFormat(options?.dates)
   settings.clock = clockSetting(options?.clock)
+  settings.ageStyle = ageStyle(options?.ageStyle)
   settings.showHints = options?.hints !== 'off'
   settings.showRemote = options?.remote === 'on'
   settings.focusOnOpen = options?.focus !== 'off'
@@ -52,4 +53,5 @@ export function readOptions(options: PluginOptions): void {
   settings.splitAt = options?.split === 'top' ? 'top' : 'bottom'
   settings.jumpMovesClaude = options?.jump !== 'tree'
   settings.rightClickAbsolute = options?.copy === 'absolute'
+  settings.pinnedRoot = typeof options?.root === 'string' ? options.root.trim() : ''
 }

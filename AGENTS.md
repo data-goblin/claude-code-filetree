@@ -27,9 +27,8 @@
 
 ## Review guidelines
 
-- Check `README.md` against the change on every review and flag anything out of date as a finding: features, keys, settings and their defaults, the version badge, install steps
-- Flag a screenshot or GIF in `README.md` that shows old behaviour as a finding, naming the file
-- A pull request that changes behaviour without updating `README.md` is a finding
+- `README.md` is a short human description of the scope, the vision and the features. Bug fixes, edge cases and internal details never go in it; they belong in `docs/` and the release notes. Never ask for a README change for a fix
+- Flag `README.md` only when a feature, key, setting or its default, the version badge or the install steps are out of date, or a screenshot or GIF shows old behaviour (name the file)
 
 ## Tests
 
@@ -39,7 +38,7 @@
 ## Branches
 
 - Two release branches exist at all times, both cut from `main` after each release:
-  - `release/<next patch>`, now `release/0.9.2`: fixes and small changes
+  - `release/<next patch>`, now `release/0.9.3`: fixes and small changes
   - `release/<next minor>.0`, now `release/0.10.0`: new features, new settings and behaviour changes
 - A release branch is named after the version it carries; the version check refuses a `release/*` branch whose `.claude-plugin/plugin.json` says otherwise
 - Target every PR at one of them, never at `main`: a fix or small change goes to the patch branch, anything else to the feature branch; when unsure, the feature branch
