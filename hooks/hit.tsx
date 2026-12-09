@@ -1,21 +1,17 @@
 import type { ClientModule } from 'claude-code'
 
 export type HitProps = { id: string; keys?: false }
-type Local = { ref: { id: string; unpoint?: () => void; unkey?: () => void; untick?: () => void } }
+type Ref = { id: string; unpoint?: () => void; unkey?: () => void; untick?: () => void }
 
 let active: string | null = null
 let last = { key: '', at: 0 }
 const alive = new Map<string, number>()
+const refs = new WeakMap<object, Ref>()
 
-const Hit: ClientModule<HitProps, Local> = (props, surface) => {
+const Hit: ClientModule<HitProps> = (props, surface) => {
   const { Box } = surface.elements
-  let state = surface.state
-  if (state === undefined) {
-    const fresh = { ref: { id: props.id } }
-    state = fresh
-    surface.setState(state)
-  }
-  const ref = state.ref
+  const ref = refs.get(surface) ?? { id: props.id }
+  refs.set(surface, ref)
   ref.id = props.id
   ref.unpoint ??= surface.onPointer(e => {
     if (e.type === 'down' && props.keys !== false) {
