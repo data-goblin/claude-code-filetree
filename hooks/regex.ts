@@ -204,7 +204,9 @@ function compile(node: Node): Op[] {
   return prog
 }
 
-function run(prog: Op[], text: string, work: { left: number }): boolean {
+export type Work = { left: number; until?: number }
+
+function run(prog: Op[], text: string, work: Work): boolean {
   const seen = new Int32Array(prog.length).fill(-1)
   let mark = 0
   const add = (into: number[], pc0: number, at: number): boolean => {
@@ -230,6 +232,7 @@ function run(prog: Op[], text: string, work: { left: number }): boolean {
   let list: number[] = []
   if (add(list, 0, 0)) return true
   for (let at = 0; at < text.length; at++) {
+    if ((at & 1023) === 0 && work.until !== undefined && Date.now() > work.until) work.left = -1
     if (work.left < 0) return false
     const c = text[at] as string
     mark += 1
@@ -328,7 +331,7 @@ function buildSpans(src: string, ignoreCase: boolean): ((text: string) => [numbe
   }
 }
 
-export function compileRegex(src: string, ignoreCase: boolean, work: { left: number } = { left: Infinity }): ((text: string) => boolean) | null {
+export function compileRegex(src: string, ignoreCase: boolean, work: Work = { left: Infinity }): ((text: string) => boolean) | null {
   try {
     const prog = compile(parse(src, ignoreCase))
     return text => run(prog, text, work)

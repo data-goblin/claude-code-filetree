@@ -13,8 +13,11 @@ export type RowsProps = {
   bar?: { pos: number; size: number; thumb: string; track: string }
   preview?: { text: string; path: string; startLine: number; markdown: boolean; segments?: { title: string; source: string }[]; titleColor?: string; rows?: number }
 }
-type Local = { hover: number; phase: number; drag: boolean; ref: { stop?: () => void; unpoint?: () => void } }
+type Local = { hover: number; phase: number; drag: boolean }
+type Ref = { stop?: () => void; unpoint?: () => void }
 
+const IDLE: Local = { hover: -1, phase: 0, drag: false }
+const refs = new WeakMap<object, Ref>()
 const TICK_MS = 90
 const TREE_BUDGET = 70_000
 const MAX_ROWS = 1_500
@@ -28,27 +31,25 @@ function shimmer(i: number, phase: number, len: number, palette: string[]): stri
 
 const Rows: ClientModule<RowsProps, Local> = (props, surface) => {
   const { Box, Text } = surface.elements
-  let state = surface.state
-  if (state === undefined) {
-    state = { hover: -1, phase: 0, drag: false, ref: {} }
-    surface.setState(state)
-  }
+  const state = surface.state ?? IDLE
+  const ref = refs.get(surface) ?? {}
+  refs.set(surface, ref)
   let visible = props.rows.length
   const lit = props.rows.some(r => r.left.some(s => s.sh || s.spin) || r.right.some(s => s.sh || s.spin))
-  if (lit && !state.ref.stop) {
-    state.ref.stop = surface.every(TICK_MS, () => {
-      const cur = surface.state
-      if (cur) surface.setState({ ...cur, phase: cur.phase + 1 })
+  if (lit && !ref.stop) {
+    ref.stop = surface.every(TICK_MS, () => {
+      const cur = surface.state ?? IDLE
+      surface.setState({ ...cur, phase: cur.phase + 1 })
     })
-  } else if (!lit && state.ref.stop) {
-    state.ref.stop()
-    state.ref.stop = undefined
+  } else if (!lit && ref.stop) {
+    ref.stop()
+    ref.stop = undefined
   }
   if (props.pointer === false) {
-    state.ref.unpoint?.()
-    state.ref.unpoint = undefined
-  } else state.ref.unpoint = surface.onPointer(e => {
-    const cur = surface.state ?? state
+    ref.unpoint?.()
+    ref.unpoint = undefined
+  } else ref.unpoint = surface.onPointer(e => {
+    const cur = surface.state ?? IDLE
     if (props.preview && (e.type === 'enter' || e.type === 'leave')) surface.post({ over: e.type === 'enter' })
     const span = Math.max(1, (props.preview?.rows ?? props.rows.length) - 1)
     const onBar = Boolean(props.bar) && e.x >= surface.columns - 1

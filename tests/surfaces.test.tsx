@@ -1,7 +1,9 @@
 import { type Engine, expect, mock, test } from 'claude-code/testing'
-import type { CommandRunInput, On, RenderPropsOf, ToolCallInput, ToolCallResult, UiScrollInput } from 'claude-code'
-import type { RowSpec, RowsProps, Seg } from '../hooks/rows'
-import type { ZoneProps } from '../hooks/zone'
+import type { ClientElements, ClientKeyEvent, ClientModule, ClientSurface, CommandRunInput, JsonValue, On, RenderPropsOf, ToolCallInput, ToolCallResult, UiScrollInput } from 'claude-code'
+import Rows, { type RowSpec, type RowsProps, type Seg } from '../hooks/rows'
+import Zone, { type ZoneProps } from '../hooks/zone'
+import Hit, { type HitProps } from '../hooks/hit'
+import HeaderButton, { type ButtonProps } from '../hooks/button'
 
 import { LINUX_LAUNCH, TMUX_OPEN, TMUX_WORKSPACE } from '../hooks/open'
 import { clearPane, readOptions } from '../hooks/options'
@@ -5870,6 +5872,121 @@ test('desktop (#47): a key that reaches every Client in the pane moves the curso
   for (const k of left) await ui.key({ key: 'j', in: k })
   await clock.settle()
   expect(await cursor()).not.toEqual(before)
+  await ui.unmount()
+})
+
+const PAGE_LIMIT = 400
+
+function pageFrame() {
+  const wire = { sent: 0 }
+  const elements = new Proxy({}, { get: (_t, tag) => (props: Record<string, unknown>) => h(String(tag), props) }) as ClientElements
+  const mount = <P extends JsonValue, S>(module: ClientModule<P, S>, props: P) => {
+    let state: S | undefined
+    let scheduled = false
+    const timers: { ms: number; fn: () => void }[] = []
+    const held: { key?: (e: ClientKeyEvent) => void } = {}
+    const surface: ClientSurface<S> = {
+      elements,
+      get state() {
+        return state
+      },
+      setState: next => {
+        state = next
+        if (!scheduled) wire.sent++
+        scheduled = true
+      },
+      columns: 40,
+      rows: 1,
+      every: (ms, fn) => {
+        wire.sent++
+        const timer = { ms, fn }
+        timers.push(timer)
+        return () => {
+          const at = timers.indexOf(timer)
+          if (at < 0) return
+          timers.splice(at, 1)
+          wire.sent++
+        }
+      },
+      onPointer: () => () => undefined,
+      onKey: fn => {
+        held.key = fn
+        return () => {
+          held.key = undefined
+        }
+      },
+      post: () => {
+        wire.sent++
+      },
+    }
+    const render = () => {
+      scheduled = false
+      module(props, surface)
+      wire.sent++
+    }
+    const settle = () => {
+      for (let loop = 0; scheduled; loop++) {
+        if (loop === 3) throw new Error('a Client set its state on every render')
+        render()
+      }
+    }
+    render()
+    settle()
+    return {
+      timers: () => timers.length,
+      run: (ms: number) => {
+        for (const t of [...timers]) for (let i = 0; i < Math.floor(ms / t.ms); i++) {
+          t.fn()
+          settle()
+        }
+      },
+      key: (e: ClientKeyEvent) => held.key?.(e),
+    }
+  }
+  return { wire, mount }
+}
+
+const isHitProps = (v: unknown): v is HitProps => has(v, 'id') && typeof v.id === 'string' && (!has(v, 'keys') || v.keys === false)
+const isButtonProps = (v: unknown): v is ButtonProps => has(v, 'id') && typeof v.id === 'string' && has(v, 'label') && typeof v.label === 'string' && has(v, 'dim') && typeof v.dim === 'boolean'
+
+function clientsOf(tree: unknown): { module: string; props: unknown }[] {
+  return every(tree, n => has(n, 'type') && n.type === 'Client').flatMap(n => {
+    const p = propsOf(n)
+    return has(p, 'module') && typeof p.module === 'string' ? [{ module: p.module, props: has(p, 'props') ? p.props : undefined }] : []
+  })
+}
+
+function mountDrawn(frame: ReturnType<typeof pageFrame>, module: string, props: unknown) {
+  if (module === 'hooks/hit.tsx' && isHitProps(props)) return frame.mount(Hit, props)
+  if (module === 'hooks/button.tsx' && isButtonProps(props)) return frame.mount(HeaderButton, props)
+  if (module === 'hooks/rows.tsx' && isRowsProps(props)) return frame.mount(Rows, props)
+  if (module === 'hooks/zone.tsx' && isZoneProps(props)) return frame.mount(Zone, props)
+  throw new Error(`no page budget model for ${module}`)
+}
+
+test('desktop (#94): a big tree mounting while four rows shimmer and a key is held stays well under the page limit of 400 Client messages a second', { timeoutMs: 30_000 }, async ($, on) => {
+  const { root, clock } = deskRowsWorld(on, 400)
+  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  for (const n of ['f00.ts', 'f01.ts', 'f02.ts', 'f03.ts']) await $.tool.call({ tool: 'Read', file_path: `${root}/${n}` })
+  await clock.settle()
+  const drawn = clientsOf(await ui.drawn())
+  expect(drawn.filter(c => c.module === 'hooks/hit.tsx').length).toBeGreaterThan(100)
+  expect(drawn.filter(c => c.module === 'hooks/rows.tsx').length).toBe(4)
+  const frame = pageFrame()
+  const mounted = drawn.map(c => {
+    const before = frame.wire.sent
+    const client = mountDrawn(frame, c.module, c.props)
+    expect({ module: c.module, sent: frame.wire.sent - before }).toEqual({ module: c.module, sent: 1 + client.timers() })
+    return client
+  })
+  for (const client of mounted) client.run(1000)
+  const row = mounted[drawn.findIndex(c => c.module === 'hooks/hit.tsx' && isHitProps(c.props) && c.props.id === `${root}/f05.ts`)]
+  expect(row).toBeDefined()
+  for (let i = 0; i < 30; i++) row?.key({ key: 'j' })
+  expect(frame.wire.sent).toBeLessThan((PAGE_LIMIT * 3) / 4)
   await ui.unmount()
 })
 
