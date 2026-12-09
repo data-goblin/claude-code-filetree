@@ -3,7 +3,7 @@ import { grep, settings, mapping, ui, previewing } from './state'
 import type { FileTree } from '../types'
 import { PRUNE, broad, HOME_PRUNE, globLiteral, isIgnored, revealPaths } from './listing'
 import { join, relative, badPattern, posix, isAbsolute, ancestorsOf, dirname } from './tree'
-import { toEre, compileRegex } from './regex'
+import { toEre, compileRegex, type Work } from './regex'
 import { stopStream, messageOf, focusPane } from './util'
 import { patch, get } from './store'
 import { PANE } from './consts'
@@ -18,6 +18,7 @@ const GREP_MS = 15_000
 const GREP_WAIT_MS = 150
 const GREP_TEXT = 300
 const GREP_WORK = 50_000_000
+const GREP_MATCH_MS = 2_000
 const GREP_LINE = 10_000
 export type GrepHit = { path: string; line: number; text: string }
 
@@ -111,7 +112,8 @@ async function grepSpawn($: EngineInterface, t: FileTree, q: string, mine: numbe
     stop()
   })
   const files = new Map<string, GrepHit[]>()
-  const work = { left: GREP_WORK }
+  const work: Work = { left: GREP_WORK }
+  let matching = 0
   const fits = t.searchRegex ? compileRegex(q, !t.searchCase, work) : null
   const exact = t.searchRegex && ereFor(t, q) !== null
   let count = 0
@@ -129,7 +131,10 @@ async function grepSpawn($: EngineInterface, t: FileTree, q: string, mine: numbe
     if (isIgnored(t.root, path) || (!t.showHidden && relative(t.root, path).split('/').some(x => x.startsWith('.')))) return
     const body = m[2] ?? ''
     if (fits && !(exact && body.length > GREP_LINE)) {
+      const from = Date.now()
+      work.until = from + GREP_MATCH_MS - matching
       const ok = fits(body)
+      matching += Date.now() - from
       if (work.left < 0) {
         note ||= 'search stopped: the pattern is too costly'
         costly = true
