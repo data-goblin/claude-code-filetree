@@ -194,7 +194,7 @@ export const DESK_GIT: Record<string, string> = {
 
 export const DESK_GIT_TEXT: Record<string, string> = {
   A: 'success',
-  '?': '#d0604e',
+  '?': 'claude',
   R: 'suggestion',
   C: 'suggestion',
   M: '#a67c00',
