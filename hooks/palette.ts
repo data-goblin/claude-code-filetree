@@ -16,7 +16,7 @@ export const JUMP_COLOR = 'ansi256(5)'
 
 const THEME_KEYS = ['fg', 'bg', 'accent', 'muted', 'urgent', 'selection'] as const
 const isThemeKey = (key: string): key is (typeof THEME_KEYS)[number] => THEME_KEYS.some(k => k === key)
-const GIT_KEYS: Record<string, string[]> = { added: ['A', '?'], modified: ['M', 'T'], renamed: ['R', 'C'] }
+const GIT_KEYS: Record<string, string[]> = { added: ['A'], untracked: ['?'], modified: ['M', 'T'], renamed: ['R', 'C'] }
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
 
 export function parsePalette(text: unknown): Palette {
