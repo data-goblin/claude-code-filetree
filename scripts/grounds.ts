@@ -27,8 +27,7 @@ export const deskBackgrounds = (bases: Record<string, string>): Record<string, s
 
 export const ICON_MIN = 3
 
-export const iconGrounds = (bases: Record<string, string>): Record<string, string> =>
-  Object.fromEntries(Object.entries(deskBackgrounds(bases)).filter(([name]) => !name.startsWith('selection on ')))
+export const iconGrounds = (bases: Record<string, string>): Record<string, string> => deskBackgrounds(bases)
 
 export function iconContrast(colors: readonly string[], grounds: Record<string, string>): { ratio: number; ground: string } {
   let worst = { ratio: Infinity, ground: '' }
