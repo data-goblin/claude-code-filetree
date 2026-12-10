@@ -20,11 +20,12 @@ const DESK_SHIMMER_MAX = 4
 const DESK_ROW_CHARS = 40
 
 export function deskRowsOf(c: Look & Layout & Grid & Columns & Specs) {
-  const { e, t, Box, Text, Client, Svg, desk, theme, tones, rowColors, accentInk, accentText, mutedInk, deskCur, deskCursor, deskHover, tint, at, from, grepping, drawn, deskFrom, rowParts, tailCols, grepNote } = c
+  const { e, t, Box, Text, Client, Svg, desk, theme, tones, rowColors, accentInk, accentText, mutedInk, deskCur, deskCursor, deskHover, tint, at, from, grepping, drawn, deskFrom, rowParts, tailCols, grepNote, grepNode } = c
   const deskRow = (p: ReturnType<typeof rowParts>, deskShimmer: boolean) => {
     const r = p.r
     const n = p.n
-    const icon = p.isGuard ? 'x' : nodeIcon(n, p.isRepo)
+    const picked = p.isGuard ? 'x' : nodeIcon(n, p.isRepo)
+    const icon = typeof picked === 'object' && (p.isIgnored || n.hidden) ? { ...picked, dim: true } : picked
     const tone = tones[p.tone]
     const iconInk = p.lit ? (tone?.solid ?? accentInk) : p.isGuard ? ink(theme.urgent, DESK.urgent) : ink(p.iconColor, n.kind === 'dir' ? accentInk : mutedInk)
     const strike = p.status === 'D' && n.kind !== 'dir'
@@ -91,7 +92,7 @@ export function deskRowsOf(c: Look & Layout & Grid & Columns & Specs) {
     let page = 0
     for (const g of grep.rows) {
       size += DESK_ROW_CHARS + 7 * grepId(g).length + g.text.length
-      page += DESK_ROW_PAGE + 5 * grepId(g).length + g.text.length
+      page += DESK_ROW_PAGE + 5 * grepId(g).length + g.text.length + (g.line ? 0 : rowSvg(0, null, nodeIcon(grepNode(g.path), false), mutedInk).length)
       if (size > ROWS_BUDGET || page > DESK_PAGE_CHARS || deskGrep.length >= DESK_ROWS) break
       deskGrep.push(g)
     }
