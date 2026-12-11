@@ -138,8 +138,11 @@ function suffixes(lower: string): string[] {
   return out
 }
 
-function material(lower: string, names: Record<string, string>, exts: Record<string, string>): string | undefined {
-  return names[lower] ?? MATERIAL_NAMES[lower] ?? suffixes(lower).map(s => exts[s] ?? MATERIAL_EXTS[s]).find(Boolean)
+export const own = <T,>(m: Record<string, T>, k: string): T | undefined => (Object.hasOwn(m, k) ? m[k] : undefined)
+
+function material(lower: string, inDir: string, names: Record<string, string>, exts: Record<string, string>): string | undefined {
+  const name = (k: string) => own(names, k) ?? own(MATERIAL_NAMES, k)
+  return name(`${inDir}/${lower}`) ?? name(lower) ?? suffixes(lower).map(s => own(exts, s) ?? own(MATERIAL_EXTS, s)).find(Boolean)
 }
 
 export function nodeIcon(n: FileNode, isRepo: boolean): Icon {
@@ -147,12 +150,14 @@ export function nodeIcon(n: FileNode, isRepo: boolean): Icon {
   if (n.kind === 'link') return 'file-link'
   if (isMemory(n)) return 'brain'
   const lower = n.name.toLowerCase()
-  const dark = material(lower, {}, {})
-  if (dark) return { dark, light: material(lower, MATERIAL_LIGHT_NAMES, MATERIAL_LIGHT_EXTS) ?? dark }
-  const named = NAMES[lower]
+  const parent = n.parent ?? ''
+  const inDir = parent.slice(Math.max(parent.lastIndexOf('/'), parent.lastIndexOf('\\')) + 1).toLowerCase()
+  const dark = material(lower, inDir, {}, {})
+  if (dark) return { dark, light: material(lower, inDir, MATERIAL_LIGHT_NAMES, MATERIAL_LIGHT_EXTS) ?? dark }
+  const named = own(NAMES, lower)
   if (named) return named
   const dot = lower.lastIndexOf('.')
-  return (dot >= 0 ? EXTS[lower.slice(dot + 1)] : undefined) ?? 'file'
+  return (dot >= 0 ? own(EXTS, lower.slice(dot + 1)) : undefined) ?? 'file'
 }
 
 const GIT_ICONS: Record<string, IconName> = {
@@ -240,8 +245,8 @@ const frame = (w: number, h: number, body: string): string =>
 const vars = (colors: string) => (colors ? colors.split(' ').map((c, i) => `--c${i}:${c}`).join(';') : '')
 
 function materialGlyph(m: Material, x: number, y: number, size: number): string {
-  const [dark, , darkOnLight = ''] = MATERIAL_ICONS[m.dark] ?? []
-  const [light, , lightOnLight = ''] = MATERIAL_ICONS[m.light] ?? []
+  const [dark, , darkOnLight = ''] = own(MATERIAL_ICONS, m.dark) ?? []
+  const [light, , lightOnLight = ''] = own(MATERIAL_ICONS, m.light) ?? []
   if (!dark || !light) return ''
   const place = (svg: string, cls: string) => svg.replace('<svg', `<svg class="${cls}" x="${x}" y="${y}" width="${size}" height="${size}"${m.dim ? ' opacity="0.55"' : ''}`)
   const LIGHT = '@media (prefers-color-scheme: light)'

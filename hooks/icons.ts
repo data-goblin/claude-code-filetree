@@ -118,11 +118,11 @@ export function fileIcon(n: FileNode, open: boolean, isRepo: boolean): string {
   if (n.kind === 'dir') return cp(isRepo ? 0xf02a2 : open ? 0xe5fe : 0xe5ff)
   if (isMemory(n)) return BRAIN.nerd
   const lower = n.name.toLowerCase()
-  const named = NAMES[lower]
+  const named = Object.hasOwn(NAMES, lower) ? NAMES[lower] : undefined
   if (named) return cp(named)
   const dot = lower.lastIndexOf('.')
   const ext = dot >= 0 ? lower.slice(dot + 1) : ''
-  return cp(EXTS[ext] ?? 0xf0214)
+  return cp((Object.hasOwn(EXTS, ext) ? EXTS[ext] : undefined) ?? 0xf0214)
 }
 
 export const GIT_COLOR: Record<string, string> = {

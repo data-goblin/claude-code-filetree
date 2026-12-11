@@ -136,7 +136,7 @@ for (const [name, base] of Object.entries({ ...DARK_BACKGROUNDS, ...LIGHT_BACKGR
   if (!ok) failed++
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(16)} ${DESK.jump} ${ratio.toFixed(2)}:1 (needs ${TEXT}:1)`)
 }
-console.log(`\nmaterial file icons, Desktop only: the strongest color of each icon on every app background but the selected row (needs ${ICON_MIN}:1)`)
+console.log(`\nmaterial file icons, Desktop only: every color of each icon on every app background but the selected row (needs ${ICON_MIN}:1)`)
 for (const [mode, grounds, at] of [['dark', iconGrounds(DARK_BACKGROUNDS), 1], ['light', iconGrounds(LIGHT_BACKGROUNDS), 2]] as const) {
   const icons = Object.entries(MATERIAL_ICONS).filter(([, entry]) => entry[at])
   let worst = { id: '', ratio: Infinity, ground: '' }

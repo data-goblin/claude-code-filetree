@@ -12,6 +12,8 @@ import type { FileNode } from '../types'
 import { markdownSplit } from './refs'
 import type { RowsProps } from './rows'
 
+const PREVIEW_ICON_CHARS = 40_000
+
 export async function previewPane($: EngineInterface, v: Look): Promise<RenderElement> {
   const { e, t, unicode, elements, Box, Text, Button, Client, Svg, desk, theme, ground, mutedText, addColor, delColor, deskDiff, rowColors, accentInk, accentText, mutedInk, dc, button, hint } = v
   if (previewing.previewed?.path !== t.preview) await loadPreview($, t.preview, previewing.deskLine?.path === t.preview ? previewing.deskLine.line : undefined)
@@ -26,6 +28,13 @@ export async function previewPane($: EngineInterface, v: Look): Promise<RenderEl
   const name = t.preview !== t.root && inside(t.root, t.preview) ? relative(t.root, t.preview) : shortPath(t.preview)
   const listing = t.preview === OUTSIDE
   const external = { id: 'external', label: settings.glyphSetting === 'text' ? 'open' : unicode ? '↗' : '\u{eb14}', dim: true, hint: 'open in default app' }
+  let iconChars = 0
+  const segIcon = (node: Parameters<typeof nodeIcon>[0]) => {
+    const svg = rowSvg(0, null, nodeIcon(node, false), mutedInk)
+    if (iconChars + svg.length > PREVIEW_ICON_CHARS) return rowSvg(0, null, 'file', mutedInk)
+    iconChars += svg.length
+    return svg
+  }
   if (desk && Svg) {
     const step = p?.diff ? (p.diff.some(l => l.kind === '@') ? 'file' : 'hunk') : ''
     const toTree = t.nodes.find(n => n.id === t.preview)?.kind === 'dir'
@@ -76,7 +85,7 @@ export async function previewPane($: EngineInterface, v: Look): Promise<RenderEl
                 <Box key={`pv-seg-${i}`} flexDirection="column" marginBottom={1}>
                   {g.title ? (
                     <Box key={`pv-seg-head-${i}`} flexDirection="row" alignItems="center">
-                      <Svg key={`pv-seg-icon-${i}`} source={rowSvg(0, null, nodeIcon(node, false), mutedInk)} alt={`file ${g.title}`} width={STEP_PX * 2 + GAP_PX} height={ROW_PX} />
+                      <Svg key={`pv-seg-icon-${i}`} source={segIcon(node)} alt={`file ${g.title}`} width={STEP_PX * 2 + GAP_PX} height={ROW_PX} />
                       <Box flexGrow={1} flexShrink={1} overflow="hidden"><Text weight="semibold" wrap="truncate-start">{g.title}</Text></Box>
                       {counts[0] ? <Text color={dc(addColor)} tabular>{` +${counts[0]}`}</Text> : null}
                       {counts[1] ? <Text color={dc(delColor)} tabular>{` -${counts[1]}`}</Text> : null}

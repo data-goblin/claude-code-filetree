@@ -84,6 +84,7 @@ function parse(id: string, source: string): Parsed {
       let value = a[2] ?? a[3] ?? ''
       if (key === 'fill') ownFill = true
       if (name === 'svg' && !stack.length && ROOT_DROP.has(key)) continue
+      if (key === 'opacity' || key.endsWith('-opacity')) continue
       if (key === 'style' || key.startsWith('xmlns') || key === 'xml:space' || key === 'data-name' || (key.includes(':') && key !== 'xlink:href')) continue
       value = value.replace(/url\(#([^)]+)\)/g, `url(#${id}-$1)`)
       if (key === 'id') value = `${id}-${value}`

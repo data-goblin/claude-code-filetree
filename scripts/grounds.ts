@@ -32,7 +32,7 @@ export const iconGrounds = (bases: Record<string, string>): Record<string, strin
 export function iconContrast(colors: readonly string[], grounds: Record<string, string>): { ratio: number; ground: string } {
   let worst = { ratio: Infinity, ground: '' }
   for (const [ground, hex] of Object.entries(grounds)) {
-    const best = Math.max(0, ...colors.map(c => contrast(c, hex)))
+    const best = Math.min(...colors.map(c => contrast(c, hex)))
     if (best < worst.ratio) worst = { ratio: best, ground }
   }
   return worst
