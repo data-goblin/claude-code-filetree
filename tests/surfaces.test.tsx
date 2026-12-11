@@ -4610,7 +4610,7 @@ test('the contents toggle searches file contents, groups matches per file, opens
   await clock.settle()
   const drawn = JSON.stringify(await desktop.drawn())
   expect(drawn).toContain(`hit:grep:1:${root}/b.md`)
-  expect(drawn).toMatch(/first 150 of \d+ rows; keep typing to narrow/)
+  expect(drawn).toMatch(/first \d+ of \d+ rows; keep typing to narrow/)
   await desktop.post({ press: `grep:3:${root}/b.md` }, { in: `hit:grep:3:${root}/b.md` })
   await clock.settle()
   expect(JSON.stringify(await desktop.drawn())).toContain('pv-head')

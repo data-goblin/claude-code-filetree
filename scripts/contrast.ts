@@ -4,37 +4,14 @@ import { ADD_COLOR, DEL_COLOR, JUMP_COLOR } from '../hooks/palette'
 import { DARK_TERMINAL_THEME, DEFAULT_THEME } from '../hooks/tree'
 import { boxLook, ratio, rgbOf } from '../hooks/pixmap'
 import { DESK, DESK_GIT, DESK_GIT_TEXT, selectionOn } from '../hooks/svg'
+import { MATERIAL_ICONS } from '../hooks/material'
+import { DARK_BACKGROUNDS, ICON_MIN, LIGHT_BACKGROUNDS, contrast, deskBackgrounds, iconContrast, iconGrounds, over } from './grounds'
 
 type Check = { name: string; color: string; min: number }
 
-const DARK_BACKGROUNDS = { black: '#000000', 'vscode dark': '#1e1e1e', 'one dark': '#282c34' }
-const LIGHT_BACKGROUNDS = { white: '#ffffff', 'near white': '#fafafa' }
 const TEXT = 3
 const DIM = 2
 const AAA = 7
-
-function luminance(hex: string): number {
-  const v = parseInt(hex.slice(1).replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3'), 16)
-  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-  const [r, g, b] = [16, 8, 0].map(s => lin(((v >> s) & 255) / 255))
-  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0)
-}
-
-function over(top: string, base: string): string {
-  if (!/^#[0-9a-f]{8}$/i.test(top)) return top
-  const a = parseInt(top.slice(7, 9), 16) / 255
-  const ch = (i: number) => Math.round(parseInt(top.slice(i, i + 2), 16) * a + parseInt(base.slice(i, i + 2), 16) * (1 - a))
-  return `#${[1, 3, 5].map(i => ch(i).toString(16).padStart(2, '0')).join('')}`
-}
-
-const DESK_TINTS = { selection: DESK.selection, hover: DESK.hover, field: DESK.field, cursor: DESK.cursor }
-const deskBackgrounds = (bases: Record<string, string>): Record<string, string> =>
-  Object.fromEntries(Object.entries(bases).flatMap(([n, base]) => [[n, base], ...Object.entries(DESK_TINTS).map(([t, tint]) => [`${t} on ${n}`, over(tint, base)])]))
-
-export function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05)
-}
 
 const PALETTE = [
   ['accent', DEFAULT_THEME.accent],
@@ -158,6 +135,20 @@ for (const [name, base] of Object.entries({ ...DARK_BACKGROUNDS, ...LIGHT_BACKGR
   const ok = ratio >= TEXT
   if (!ok) failed++
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(16)} ${DESK.jump} ${ratio.toFixed(2)}:1 (needs ${TEXT}:1)`)
+}
+console.log(`\nmaterial file icons, Desktop only: every color of each icon on every app background but the selected row (needs ${ICON_MIN}:1)`)
+for (const [mode, grounds, at] of [['dark', iconGrounds(DARK_BACKGROUNDS), 1], ['light', iconGrounds(LIGHT_BACKGROUNDS), 2]] as const) {
+  const icons = Object.entries(MATERIAL_ICONS).filter(([, entry]) => entry[at])
+  let worst = { id: '', ratio: Infinity, ground: '' }
+  for (const [id, entry] of icons) {
+    const w = iconContrast(entry[at].split(' '), grounds)
+    if (w.ratio < ICON_MIN) {
+      failed++
+      console.log(`FAIL ${id} on ${mode} ${entry[at]}  ${w.ratio.toFixed(2)}:1 on ${w.ground}`)
+    }
+    if (w.ratio < worst.ratio) worst = { id, ...w }
+  }
+  console.log(`${worst.ratio >= ICON_MIN ? 'ok  ' : 'FAIL'} ${mode.padEnd(16)} ${icons.length} icons, worst ${worst.id} ${worst.ratio.toFixed(2)}:1 on ${worst.ground}`)
 }
 console.log(failed ? `\n${failed} color${failed === 1 ? '' : 's'} below the contrast gate` : '\nevery color passes')
 process.exit(failed ? 1 : 0)

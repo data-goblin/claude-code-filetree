@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'release/**']
-    paths: ['hooks/**', 'scripts/contrast.ts', '.github/workflows/contrast.yml']
+    paths: ['hooks/**', 'scripts/contrast.ts', 'scripts/grounds.ts', 'scripts/material.ts', '.github/workflows/contrast.yml']
   pull_request:
-    paths: ['hooks/**', 'scripts/contrast.ts', '.github/workflows/contrast.yml']
+    paths: ['hooks/**', 'scripts/contrast.ts', 'scripts/grounds.ts', 'scripts/material.ts', '.github/workflows/contrast.yml']
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if git diff -U0 "$base" HEAD -- hooks scripts/contrast.ts .github/workflows/contrast.yml | grep -E '^[+-][^+-]' | grep -qiE '#[0-9a-f]{3}([0-9a-f]{3})?\b|contrast'; then
+          if git diff -U0 "$base" HEAD -- hooks scripts/contrast.ts scripts/grounds.ts scripts/material.ts .github/workflows/contrast.yml | grep -E '^[+-][^+-]' | grep -qiE '#[0-9a-f]{3}([0-9a-f]{3}([0-9a-f]{2})?)?\b|contrast'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
