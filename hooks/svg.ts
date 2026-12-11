@@ -198,7 +198,7 @@ const ANSI: Record<number, string> = {
 
 export const DESK_GIT: Record<string, string> = {
   A: '#339641',
-  '?': '#339641',
+  '?': '#d0604e',
   R: '#4583dd',
   C: '#4583dd',
   M: '#ab7a18',
@@ -207,7 +207,7 @@ export const DESK_GIT: Record<string, string> = {
 
 export const DESK_GIT_TEXT: Record<string, string> = {
   A: 'success',
-  '?': 'success',
+  '?': 'claude',
   R: 'suggestion',
   C: 'suggestion',
   M: '#a67c00',

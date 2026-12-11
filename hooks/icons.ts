@@ -127,7 +127,7 @@ export function fileIcon(n: FileNode, open: boolean, isRepo: boolean): string {
 
 export const GIT_COLOR: Record<string, string> = {
   A: 'ansi256(2)',
-  '?': 'ansi256(2)',
+  '?': 'ansi256(167)',
   R: 'ansi256(4)',
   C: 'ansi256(4)',
   M: 'ansi256(3)',
