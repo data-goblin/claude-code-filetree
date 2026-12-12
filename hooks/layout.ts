@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import type { Look } from './look'
-import { ui, settings, zjump, grep, previewing, metrics } from './state'
+import { ui, settings, zjump, gotoMode, grep, previewing, metrics } from './state'
 import { activities } from './store'
 import { ACTIVITY_TTL_MS } from './gitstate'
 import { rowsOf } from './order'
@@ -35,7 +35,7 @@ export async function layoutOf($: EngineInterface, v: Look) {
   const rows = rowsOf(t)
   const picked = picks(t)
   const inSet = new Set(picked.ids)
-  const grepping = !zjump.on && grepOn(t)
+  const grepping = !zjump.on && !gotoMode.on && grepOn(t)
   if (grepping && grep.key !== grepKey(t)) grepRun($, t)
   const body = e.props.scroll?.bodyRows ?? 40
   const footer = t.nodes.find(n => n.id === t.cursor)?.id ?? (t.selected || '')
