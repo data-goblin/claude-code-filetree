@@ -7,7 +7,8 @@ import { nodeIcon, ink, DESK, barSvg, ROW_PX, rowSvg, STEP_PX, GAP_PX, iconSvg }
 import { clean, weigh, shortPath } from './util'
 import type { RowsProps } from './rows'
 import type { HitProps } from './hit'
-import { zjump, grep, ui, settings } from './state'
+import { zjump, gotoMode, grep, ui, settings } from './state'
+import { gotoRows } from './goto'
 import { type GrepHit, grepId } from './grep'
 import { dirname } from './tree'
 import type { RenderElement } from 'claude-code'
@@ -52,7 +53,7 @@ export function deskRowsOf(c: Look & Layout & Grid & Columns & Specs) {
 
   const deskParts: ReturnType<typeof rowParts>[] = []
   let deskStart = deskFrom
-  if (desk && !grepping && !zjump.on && drawn.length) {
+  if (desk && !grepping && !zjump.on && !gotoMode.on && drawn.length) {
     const parts = new Map<number, ReturnType<typeof rowParts>>()
     const part = (k: number) => {
       const known = parts.get(k)
@@ -124,7 +125,7 @@ export function deskRowsOf(c: Look & Layout & Grid & Columns & Specs) {
 type DeskRows = ReturnType<typeof deskRowsOf>
 
 export function deskTree(c: Look & Layout & Columns & Specs & DeskRows) {
-  const { Box, Text, Client, Svg, mutedText,  deskHover, jumpSel, rows, shown, grepping, metricSpan, metricLabel, jumpWhen, deskGrep, deskGrepNote, grepRow, deskRow, deskParts, deskStart, deskShimmer } = c
+  const { Box, Text, Client, Svg, mutedText, accentInk, theme, tint, deskSel, deskHover, jumpSel, rows, shown, grepping, metricSpan, metricLabel, jumpWhen, deskGrep, deskGrepNote, grepRow, deskRow, deskParts, deskStart, deskShimmer } = c
   if (grepping) return (
     <Box key="grep-list" flexDirection="column">
       {deskGrep.map((g, k) => grepRow(g, k))}
@@ -138,6 +139,40 @@ export function deskTree(c: Look & Layout & Columns & Specs & DeskRows) {
       ) : null}
     </Box>
   )
+  if (gotoMode.on) {
+    const gotoShown = gotoRows()
+    const gotoMore = gotoMode.names.length - gotoShown.length
+    return (
+      <Box key="goto-list" flexDirection="column">
+        {gotoMode.note ? (
+          <Box key="goto-note" position="relative" flexDirection="row" alignItems="center">
+            {Svg ? <Svg key="goto-note-icon" source={rowSvg(0, null, 'warning', ink(theme.urgent, DESK.urgent))} alt={gotoMode.note} width={STEP_PX * 2 + GAP_PX} height={ROW_PX} /> : null}
+            <Text {...tint(theme.urgent)}>{gotoMode.note}</Text>
+            <Box position="absolute" top={0} left={0} right={0} bottom={0}>
+              <Client key="hit:goto-note" module="./hit.tsx" props={{ id: '' } satisfies HitProps} width="100%" height="100%" />
+            </Box>
+          </Box>
+        ) : null}
+        {gotoShown.map((dir, k) => (
+          <Box key={`goto:${dir}`} position="relative" flexDirection="row" alignItems="center" backgroundColor={k === gotoMode.sel ? deskSel : undefined} hover={{ backgroundColor: k === gotoMode.sel ? deskSel : deskHover }}>
+            {Svg ? <Svg key={`goto-icon:${dir}`} source={rowSvg(0, null, 'folder', accentInk)} alt={`folder ${dir}`} width={STEP_PX * 2 + GAP_PX} height={ROW_PX} /> : null}
+            <Box flexGrow={1} flexShrink={1} overflow="hidden"><Text wrap="truncate-end">{dir.slice(dir.lastIndexOf('/') + 1)}</Text></Box>
+            <Box position="absolute" top={0} left={0} right={0} bottom={0}>
+              <Client key={`hit:${dir}`} module="./hit.tsx" props={{ id: dir } satisfies HitProps} width="100%" height="100%" />
+            </Box>
+          </Box>
+        ))}
+        {gotoShown.length === 0 || gotoMore > 0 ? (
+          <Box key="goto-none" position="relative" flexDirection="row" alignItems="center">
+            <Text {...mutedText}>{gotoShown.length ? `${gotoMore} more, keep typing` : gotoMode.listed ? 'no matching folder' : ' '}</Text>
+            <Box position="absolute" top={0} left={0} right={0} bottom={0}>
+              <Client key="hit:goto-none" module="./hit.tsx" props={{ id: '' } satisfies HitProps} width="100%" height="100%" />
+            </Box>
+          </Box>
+        ) : null}
+      </Box>
+    )
+  }
   if (zjump.on) return (
     <Box key="jump-list" flexDirection="column">
       {zjump.rows.length ? zjump.rows.map((dir, k) => (
