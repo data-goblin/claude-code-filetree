@@ -366,3 +366,5 @@ export const metrics: Metrics = {
 export const grep = { key: '', rows: [] as GrepHit[], sel: 0, seq: 0, capped: false, busy: false, note: '', stop: null as (() => void) | null }
 
 export const zjump = { on: false, query: '', sel: 0, rows: [] as string[], seq: 0, held: false, focused: false, when: {} as Record<string, number> }
+
+export const gotoMode = { on: false, typed: '', sel: -1, dir: '', names: [] as string[], listed: false, note: '', seq: 0, held: false, focused: false, field: 0, miss: 0 }

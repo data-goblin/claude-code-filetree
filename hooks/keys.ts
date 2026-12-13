@@ -13,7 +13,7 @@ const GROUPS: readonly ShortcutGroup[] = [
       { key: 'j / k', label: 'down / up' },
       { key: 'h / l', label: 'collapse or parent / expand' },
       { key: 'o, Enter', label: 'open a file or toggle a folder' },
-      { key: 'z', label: 'jump to a folder' },
+      { key: 'z', label: 'jump to a folder, or type its path' },
       { key: 'Space', label: 'Quick Look on macOS', terminal: true },
     ],
   },

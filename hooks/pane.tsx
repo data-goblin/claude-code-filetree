@@ -1,6 +1,7 @@
 import type { EngineInterface, RenderElement } from 'claude-code'
 import { type PaneEvent, lookOf } from './look'
-import { settings, zjump, ui, machine, grep } from './state'
+import { settings, zjump, gotoMode, ui, machine, grep } from './state'
+import { gotoClose, gotoRows } from './goto'
 import { PANE } from './consts'
 import { jumpBlurCancel, jumpClose } from './jump'
 import { previewPane } from './previewpane'
@@ -38,6 +39,11 @@ export async function renderPane($: EngineInterface, e: PaneEvent): Promise<Rend
       if (zjump.on && zjump.held && !zjump.focused) jumpClose($)
     })
   }
+  if (gotoMode.on) {
+    gotoMode.focused = Boolean(e.props.isFocused)
+    if (e.props.isFocused) gotoMode.held = true
+    else if (gotoMode.held) $.clock.after(JUMP_BLUR_MS, () => (gotoMode.on && gotoMode.held && !gotoMode.focused ? gotoClose($) : undefined))
+  }
   const v = await lookOf($, e)
   if (v.t.preview) return previewPane($, v)
   const l = { ...v, ...(await layoutOf($, v)) }
@@ -62,7 +68,7 @@ export async function renderPane($: EngineInterface, e: PaneEvent): Promise<Rend
         <Client
           key="rows"
           module="./rows.tsx"
-          props={overlay ? { rows: keyRows.slice(ui.shortcutsTop, ui.shortcutsTop + room), active: '', ...rowColors, pointer: machine.pointer } satisfies RowsProps : { rows: specs, active: zjump.on ? (zjump.rows[zjump.sel] ?? "") : grepping ? (grep.rows[grep.sel] ? grepId(grep.rows[grep.sel] as GrepHit) : '') : inSet.has(t.cursor) ? t.cursor : '', ...rowColors, pointer: machine.pointer, ...(bar ? { bar } : {}) } satisfies RowsProps}
+          props={overlay ? { rows: keyRows.slice(ui.shortcutsTop, ui.shortcutsTop + room), active: '', ...rowColors, pointer: machine.pointer } satisfies RowsProps : { rows: specs, active: zjump.on ? (zjump.rows[zjump.sel] ?? "") : gotoMode.on ? (gotoRows()[gotoMode.sel] ?? '') : grepping ? (grep.rows[grep.sel] ? grepId(grep.rows[grep.sel] as GrepHit) : '') : inSet.has(t.cursor) ? t.cursor : '', ...rowColors, pointer: machine.pointer, ...(bar ? { bar } : {}) } satisfies RowsProps}
         />
       )}
       <Box flexGrow={1} />

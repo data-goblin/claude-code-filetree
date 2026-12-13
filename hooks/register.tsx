@@ -3,13 +3,14 @@ import { bindKeys } from './keybind'
 import { CLEAN } from './peek'
 import { gitActions, readOnly, readTargets, resolve } from './git'
 import { jumpKey, jumpClose } from './jump'
+import { gotoClose, gotoKey } from './goto'
 import { shellPaths, shellWrites, noteWork, considerWork } from './work'
 import { narrowEmoji, finePointerOk, cellPixels, ghosttyColors, fontState, NERD_PROBE } from './term'
 import { fileRefs, refHref, refsIn, openRef } from './refs'
 import { allGuards, GUARD_TOOLS, guardIn, loadGuards, noteOutside, guardFor } from './guard'
 import { emptyTree, inside, posix, relative, useDrives } from './tree'
 import { scrollShortcuts } from './keys'
-import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump } from './state'
+import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump, gotoMode } from './state'
 import { exists, shortPath, cwdOf, has, strings } from './util'
 import { get, patch, setActivities, activities } from './store'
 import { readConfig, isButtonKey, syncAgeTick } from './buttons'
@@ -100,6 +101,7 @@ export const register: Register = (on, options) => {
     if (mine?.isShown) {
       settings.noDock = true
       if (zjump.on) jumpClose($)
+      if (gotoMode.on) gotoClose($)
       await $.ui.close({ id: PANE }).catch(() => undefined)
       return { text: 'File tree closed.' }
     }
@@ -249,6 +251,7 @@ export const register: Register = (on, options) => {
 
   on('ui.close', async ($, e, next) => {
     if (e.id === PANE && zjump.on) jumpClose($)
+    if (e.id === PANE && gotoMode.on) gotoClose($)
     if (e.id === PANE) {
       ui.shortcutsShown = settings.shortcutsSetting === 'always'
       ui.shortcutsTop = 0
@@ -259,6 +262,10 @@ export const register: Register = (on, options) => {
   on('ui.focus', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     if (zjump.on && e.origin.kind === 'person' && (e.element === 'jump-up' || e.element === 'jump-down')) {
       await jumpKey($, e.element === 'jump-up' ? 'up' : 'down')
+      return {}
+    }
+    if (gotoMode.on && e.origin.kind === 'person' && (e.element === 'goto-up' || e.element === 'goto-down')) {
+      await gotoKey($, e.element === 'goto-up' ? 'up' : 'tab')
       return {}
     }
     const result = await next(e)
@@ -277,7 +284,7 @@ export const register: Register = (on, options) => {
       scrollSplit($, previewing.peekTop + Math.sign(e.by) * Math.max(3, Math.abs(e.by)))
       return {}
     }
-    if (ui.shortcutsShown && !zjump.on) {
+    if (ui.shortcutsShown && !zjump.on && !gotoMode.on) {
       scrollShortcuts($, Math.sign(e.by) * Math.max(3, Math.abs(e.by)))
       return {}
     }

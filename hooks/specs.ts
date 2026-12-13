@@ -3,7 +3,8 @@ import type { Layout } from './layout'
 import type { Grid } from './cells'
 import type { Columns } from './columns'
 import type { RowSpec } from './rows'
-import { zjump, settings, grep, ui } from './state'
+import { zjump, gotoMode, settings, grep, ui } from './state'
+import { gotoRows } from './goto'
 import { clean, shortPath } from './util'
 import { JUMP_COLOR } from './palette'
 import { dirname, inside, relative } from './tree'
@@ -19,6 +20,13 @@ export function specsOf(c: Look & Layout & Grid & Columns) {
   const jumpSpecs: RowSpec[] = zjump.rows.length
     ? zjump.rows.map(dir => ({ id: dir, left: clean([{ t: unicode ? '■ ' : '\u{e5ff} ', c: settings.palette.jump ?? JUMP_COLOR }, { t: dir.split('/').filter(Boolean).pop() ?? dir, c: theme.fg || undefined }, { t: `  ${shortPath(dirname(dir))}`, c: theme.muted }]), right: jumpWhen(dir) ? [{ t: ` ${jumpWhen(dir)} `, c: theme.muted }] : [] }))
     : [note('no matching folder')]
+  const gotoShown = gotoRows()
+  const gotoMore = gotoMode.names.length - gotoShown.length
+  const gotoSpecs: RowSpec[] = [
+    ...(gotoMode.note ? [{ id: '', left: clean([{ t: gotoMode.note, c: theme.urgent || undefined }]), right: [] }] : []),
+    ...(gotoShown.length ? gotoShown.map(dir => ({ id: dir, left: clean([{ t: unicode ? '■ ' : '\u{e5ff} ', c: theme.accent }, { t: dir.slice(dir.lastIndexOf('/') + 1), c: theme.fg || undefined }]), right: [] })) : [note(gotoMode.listed ? 'no matching folder' : ' ')]),
+    ...(gotoMore > 0 ? [note(`  … ${gotoMore} more, keep typing`)] : []),
+  ]
   const grepDigits = Math.max(2, ...grep.rows.map(h => String(h.line).length))
   const grepName = (path: string) => (inside(t.root, path) ? relative(t.root, path) : shortPath(path))
   const grepNode = (path: string): FileNode => ({ id: path, parent: dirname(path), name: path.slice(path.lastIndexOf('/') + 1), kind: 'file', hidden: false, mtime: 0, size: 0, loaded: true })
@@ -31,7 +39,7 @@ export function specsOf(c: Look & Layout & Grid & Columns) {
       : { id: grepId(h), left: clean([{ t: `${unicode ? '∙' : fileIcon(grepNode(h.path), false, false)} `, c: theme.muted }, { t: grepName(h.path), c: theme.fg || undefined, b: true }]), right: [{ t: ` ${h.text} `, c: theme.muted }] }),
     ...(grepNote ? [note(grepNote)] : []),
   ]
-  const specs: RowSpec[] = zjump.on ? jumpSpecs : grepping ? grepSpecs : desk ? [] : [
+  const specs: RowSpec[] = zjump.on ? jumpSpecs : gotoMode.on ? gotoSpecs : grepping ? grepSpecs : desk ? [] : [
     ...(rows.length === 0 ? [note('empty')] : []),
     ...pinned.map(rowSpec),
     ...(pinned.length > 0 ? [note('  ⋮')] : []),

@@ -2,7 +2,8 @@ import type { Hook } from 'claude-code'
 import { has, focusPane, osName } from './util'
 import { PANE, ROOT_PRESS, OUTSIDE } from './consts'
 import { pressHeader, selectRoot, press, navigate } from './nav'
-import { ui, settings, previewing, zjump, grep, flashing } from './state'
+import { ui, settings, previewing, zjump, gotoMode, grep, flashing } from './state'
+import { gotoRows, gotoTo } from './goto'
 import { scrollSplit, toggleSplit, turnPage, diffFile, closePreview, editPreview, jumpDiff, scrollPreview } from './preview'
 import { pickTile, mapKey } from './scans'
 import { sync } from './gitstate'
@@ -71,6 +72,10 @@ export const onMessage: Hook<'ui.message'> = async ($, e, next) => {
   }
   if (typeof data.press === 'string' && zjump.on) {
     if (zjump.rows.includes(data.press)) await jumpTo($, data.press)
+    return {}
+  }
+  if (typeof data.press === 'string' && gotoMode.on) {
+    if (gotoRows().includes(data.press)) await gotoTo($, data.press)
     return {}
   }
   if (typeof data.press === 'string' && data.press.startsWith('grep:')) {

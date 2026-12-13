@@ -1,6 +1,6 @@
 import type { EngineInterface, RenderSurface } from 'claude-code'
 import type { FileNode } from '../types'
-import { flashing, ui, tree, zjump, previewing, mapping, marking } from './state'
+import { flashing, ui, tree, zjump, gotoMode, previewing, mapping, marking } from './state'
 import { get, patch } from './store'
 import { pressButton, toggleTime } from './buttons'
 import { loadDirs, watchTree } from './listing'
@@ -10,6 +10,7 @@ import { diffFile, peekTarget, toggleSplit, turnPage, scrollSplit } from './prev
 import { reroot } from './root'
 import { openFile, openTerminal, quickLook } from './editor'
 import { jumpKey, jumpOpen } from './jump'
+import { gotoClose, gotoKey, gotoOpen, jumpOrGoto } from './goto'
 import { grepOn, grepNav, grepAct } from './grep'
 import { claimMarks } from './activity'
 import { picks, anchorAt, addMarks, clearMarks, markRow, copyPaths } from './select'
@@ -68,7 +69,11 @@ async function openNode($: EngineInterface, n: FileNode): Promise<void> {
 }
 
 export async function navigate($: EngineInterface, key: string, shift = false, surface?: RenderSurface): Promise<void> {
-  if (zjump.on) return jumpKey($, shift && [...key].length === 1 ? key.toUpperCase() : key)
+  if (zjump.on) {
+    const typed = shift && [...key].length === 1 ? key.toUpperCase() : key
+    return [...typed].length === 1 ? jumpOrGoto($, zjump.query + typed) : jumpKey($, typed)
+  }
+  if (gotoMode.on) return gotoKey($, shift && [...key].length === 1 ? key.toUpperCase() : key, shift)
   if (shortcutKey($, key, surface)) return
   if (key === 'z') return jumpOpen($)
   if (grepOn(await get($)) && ((await grepNav($, key, surface)) || (await grepAct($, key, shift, surface)))) return
@@ -198,6 +203,7 @@ export async function pressHeader($: EngineInterface, id: string): Promise<void>
   else if (id === 'case') await searchFlag($, 'searchCase')
   else if (id === 'regex') await searchFlag($, 'searchRegex')
   else if (id === 'content') await searchFlag($, 'searchContent')
+  else if (id === 'goto') await (gotoMode.on ? gotoClose($, true) : gotoOpen($))
 }
 
 export async function selectRoot($: EngineInterface): Promise<void> {

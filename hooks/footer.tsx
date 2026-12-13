@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Look } from './look'
 import type { Layout } from './layout'
 import type { Specs } from './specs'
-import { previewing, machine, linking, guarding, ui, zjump, settings } from './state'
+import { previewing, machine, linking, guarding, ui, zjump, gotoMode, settings } from './state'
 import { pictureKind } from './peek'
 import { focusPane, shortPath } from './util'
 import { classifyLink, linkNote } from './links'
@@ -46,7 +46,7 @@ export function footerOf($: EngineInterface, c: Look & Layout & Specs) {
     { key: 'q', label: 'contents', act: () => void navigate($, 'q', false, e.surface).then(park) },
     ...(paging ? [{ key: '[ ]', label: 'page', act: () => void (turnPage($, 1), park()) }] : []),
   ]
-  const overlay = ui.shortcutsShown && !zjump.on
+  const overlay = ui.shortcutsShown && !zjump.on && !gotoMode.on
   const keyRows = overlay && !desk ? shortcutRows(theme.accent, theme.muted) : []
   ui.shortcutsPage = room
   ui.shortcutsMax = Math.max(0, keyRows.length - room)
@@ -76,7 +76,7 @@ export function footerOf($: EngineInterface, c: Look & Layout & Specs) {
       </Box>
     )
   }
-  const hidden: [string, () => void][] = zjump.on ? [] : [
+  const hidden: [string, () => void][] = zjump.on || gotoMode.on ? [] : [
     ...(['j', 'k', 'h', 'l'] as const).map((k): [string, () => void] => [k, () => void navigate($, k, false, ui.shortcutsShown || grepping ? e.surface : undefined).then(park)]),
     ...allKeys.filter(k => /^[a-z]$/.test(k.key)).map((k): [string, () => void] => [k.key, k.act]),
     ...(previewing.splitShown && e.surface !== 'desktop' ? (['f', 'b'] as const).map((k): [string, () => void] => [k, () => void navigate($, k, false, e.surface).then(park)]) : []),
