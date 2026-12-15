@@ -27,6 +27,7 @@
 
 ## Review guidelines
 
+- For code review, apply the checks and severities in [REVIEW.md](REVIEW.md)
 - `README.md` is a short human description of the scope, the vision and the features. Bug fixes, edge cases and internal details never go in it; they belong in `docs/` and the release notes. Never ask for a README change for a fix
 - Flag `README.md` only when a feature, key, setting or its default, the version badge or the install steps are out of date, or a screenshot or GIF shows old behaviour (name the file)
 
