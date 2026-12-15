@@ -3490,10 +3490,9 @@ test('the linear-time matcher agrees with RegExp on random patterns over real-lo
         continue
       }
       const native = new RegExp(p, ci ? 'i' : '')
-      for (const path of paths) {
-        expect([p, ci, path, ours(path)]).toEqual([p, ci, path, native.test(path)])
-        checked += 1
-      }
+      const matches = paths.map(ours)
+      expect({ p, ci, matches }).toEqual({ p, ci, matches: paths.map(path => native.test(path)) })
+      checked += paths.length
     }
   }
   expect(checked).toBeGreaterThan(50_000)
