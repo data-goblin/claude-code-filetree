@@ -6105,7 +6105,9 @@ function pageFrame() {
     let scheduled = false
     const timers: { ms: number; fn: () => void }[] = []
     const held: { key?: (e: ClientKeyEvent) => void } = {}
+    const preferences = { isWindowFocused: true, isMotionReduced: false, beneath: [] }
     const surface: ClientSurface<S> = {
+      ...preferences,
       elements,
       get state() {
         return state
@@ -6154,6 +6156,11 @@ function pageFrame() {
     settle()
     return {
       timers: () => timers.length,
+      update: (flags: Partial<typeof preferences>) => {
+        Object.assign(surface, flags)
+        render()
+        settle()
+      },
       run: (ms: number) => {
         for (const t of [...timers]) for (let i = 0; i < Math.floor(ms / t.ms); i++) {
           t.fn()
@@ -6207,6 +6214,17 @@ test('desktop (#94): a big tree mounting while four rows shimmer and a key is he
   expect(row).toBeDefined()
   for (let i = 0; i < 30; i++) row?.key({ key: 'j' })
   expect(frame.wire.sent).toBeLessThan((PAGE_LIMIT * 3) / 4)
+  const lit = mounted.filter((_, i) => drawn[i]?.module === 'hooks/rows.tsx')
+  for (const flags of [{ isWindowFocused: false }, { isWindowFocused: true, isMotionReduced: true }]) {
+    for (const client of lit) client.update(flags)
+    const before = frame.wire.sent
+    for (const client of lit) client.run(1000)
+    expect(frame.wire.sent - before).toBe(0)
+  }
+  for (const client of lit) {
+    client.update({ isMotionReduced: false })
+    expect(client.timers()).toBe(1)
+  }
   await ui.unmount()
 })
 
