@@ -1,9 +1,13 @@
+import { isLight } from './term'
+import { isAbsolute, join, posix } from './tree'
+import { has } from './util'
 import type { EngineInterface, PluginOptions, Timer } from 'claude-code'
 import type { FileTree } from '../types'
 import { settings, machine, flashing } from './state'
 import { get, patch } from './store'
 import { armCollapse, autoCollapseOn } from './activity'
 
+export type FiletreeOptions = Partial<Pick<PluginOptions, keyof typeof import('../.claude-plugin/plugin.json').userConfig>>
 export type ButtonName = 'shimmer' | 'hidden' | 'column' | 'collapse'
 
 type Button = {
@@ -97,7 +101,7 @@ function pick(name: ButtonName, raw: unknown): string | undefined {
   return typeof raw === 'string' && BUTTONS[name].values.includes(raw) ? raw : undefined
 }
 
-export function readButtons(options: PluginOptions): void {
+export function readButtons(options: FiletreeOptions): void {
   for (const name of NAMES) BUTTONS[name].write(pick(name, options?.[name]) ?? BUTTONS[name].fallback)
 }
 
@@ -133,12 +137,42 @@ export async function toggleTime($: EngineInterface): Promise<void> {
   await pressButton($, 'column', BUTTONS.column.read(await get($)) === 'age' ? 'date' : 'age')
 }
 
+async function terminalTheme($: EngineInterface, value: unknown): Promise<typeof machine.terminalTheme> {
+  if (typeof value !== 'string') return 'dark'
+  if (!value.startsWith('custom:')) return value
+  const name = value.slice('custom:'.length)
+  if (!name || /[\\/:\0]/.test(name) || name === '.' || name === '..') return 'dark'
+  const dir = posix((await $.env.get('CLAUDE_CONFIG_DIR')) || (machine.home && join(machine.home, '.claude')))
+  if (!isAbsolute(dir)) return 'dark'
+  const path = join(dir, `themes/${name}.json`)
+  const current = machine.terminalTheme
+  return { path, base: typeof current === 'object' && current.path === path ? current.base : 'dark' }
+}
+
+export async function terminalColors($: EngineInterface): Promise<{ base: string; ground?: string }> {
+  const theme = machine.terminalTheme
+  if (typeof theme === 'string') return { base: theme }
+  try {
+    const { mtimeMs, size } = await $.fs.stat(theme.path)
+    const stamp = `${mtimeMs}:${size}`
+    if (stamp === theme.stamp) return theme
+    const file: unknown = JSON.parse(await $.fs.read(theme.path))
+    if (has(file, 'base') && typeof file.base === 'string') {
+      theme.base = file.base
+      theme.stamp = stamp
+      return theme
+    }
+  } catch {}
+  delete theme.stamp
+  return { base: theme.base, ground: isLight(theme.base) ? 'ansi256(255)' : undefined }
+}
+
 export async function readConfig($: EngineInterface): Promise<void> {
   const rows = await $.config.list()
   const theme = rows.find(r => r.key === 'theme')
-  const light = typeof theme?.value === 'string' && theme.value.startsWith('light')
-  let changed = light !== machine.lightTerminal
-  machine.lightTerminal = light
+  const next = await terminalTheme($, theme?.value)
+  let changed = next !== machine.terminalTheme
+  machine.terminalTheme = next
   for (const name of NAMES) {
     const value = pick(name, rows.find(r => KEYS[name].test(r.key))?.value)
     if (value === undefined || value === BUTTONS[name].read(await get($))) continue

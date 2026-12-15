@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
-import { herdrOpenCommand, LINUX_LAUNCH, LINUX_OPEN, tmuxOpenCommand } from '../hooks/open'
+import { herdrOpenCommand, LINUX_LAUNCH, LINUX_OPEN, QUICK_LOOK, tmuxOpenCommand } from '../hooks/open'
 
 const dir = mkdtempSync(join(tmpdir(), 'pane-open-'))
 const bin = join(dir, 'bin')
@@ -66,6 +66,9 @@ fi
   const temp = join(dir, 'temp')
   for (const folder of [editorDir, runtime, temp]) mkdirSync(folder)
   const tmuxEnv = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, XDG_RUNTIME_DIR: runtime, TMPDIR: temp }
+  writeFileSync(join(bin, 'qlmanage'), '#!/bin/sh\nsleep "$TEST_DELAY"; exit "$TEST_EXIT"\n', { mode: 0o700 })
+  writeFileSync(join(bin, 'osascript'), '#!/bin/sh\nexit 1\n', { mode: 0o700 })
+  for (const code of [0, 7, 127]) assert.equal(run(QUICK_LOOK, [binary], { ...tmuxEnv, TEST_DELAY: code ? '0' : '1', TEST_EXIT: String(code) }).status, code)
   const target = join(dir, "A & B's $(touch nope).txt")
   const editor = join(editorDir, 'vim')
   const launch = tmuxOpenCommand(`"${editor}" -c "set number"`, target)

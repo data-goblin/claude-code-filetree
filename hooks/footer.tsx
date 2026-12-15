@@ -6,7 +6,7 @@ import { previewing, machine, linking, guarding, ui, zjump, gotoMode, settings }
 import { pictureKind } from './peek'
 import { focusPane, shortPath } from './util'
 import { classifyLink, linkNote } from './links'
-import { inside } from './tree'
+import { inside, relative } from './tree'
 import { navigate } from './nav'
 import { turnPage } from './preview'
 import { shortcutRows, shortcutGroups, toggleShortcuts } from './keys'
@@ -21,7 +21,7 @@ export function footerOf($: EngineInterface, c: Look & Layout & Specs) {
   const park = () => focusPane($, t.root, paging ? 'rows' : 'hk-tree')
   const footerLink = footer && linking.links.has(footer) ? linking.linkStates.get(footer) : undefined
   if (footer && linking.links.has(footer) && !linking.linkStates.has(footer)) void classifyLink($, footer)
-  const footerName = footer === t.root ? t.root.split('/').filter(Boolean).pop() || t.root : footer ? (inside(t.root, footer) ? footer.slice(t.root.endsWith('/') ? t.root.length : t.root.length + 1) : shortPath(footer)) : ''
+  const footerName = footer === t.root ? t.root.split('/').filter(Boolean).pop() || t.root : footer ? (inside(t.root, footer) ? relative(t.root, footer) : shortPath(footer)) : ''
   const allKeys: { key: string; label: string; act: () => void }[] = [
     { key: 'jkhl', label: 'move', act: () => undefined },
     { key: 'o', label: 'open', act: () => void navigate($, 'return') },

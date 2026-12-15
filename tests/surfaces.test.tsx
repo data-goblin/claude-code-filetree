@@ -388,6 +388,19 @@ const hostTool = (input: { tool: string; [field: string]: unknown }) => input as
 const STAMP = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/
 const NERD = /[\u{e000}-\u{f8ff}\u{f0000}-\u{fffff}]/u
 
+test('a tree at a drive root keeps the first character of deleted files and untracked folders', { timeoutMs: 20_000 }, async ($, on) => {
+  const root = 'C:/'
+  const ran: Ran = []
+  const clock = world(on, { os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\me' }, cwd: root, top: root, status: '## main\0 D gone.ts\0?? new/\0', numstat: '', dirs: { [root]: [['new', 'dir']] } }, ran)
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  expect(ran.find(a => a.includes('ls-files') && a.includes('-o'))?.at(-1)).toBe('new')
+  expect(treeRows(await pane.drawn()).rows.find(r => r.id === 'C:/gone.ts')?.left.some(s => s.t === 'gone.ts')).toBe(true)
+  await pane.unmount()
+})
+
 test('macOS Claude Code app: desktop pane draws, selects, opens with open', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/Users/k/proj'
@@ -1469,7 +1482,8 @@ test("open with editor in herdr: a failed split shows herdr's message and sends 
 test('macOS: space on a file opens Quick Look, space on a folder still toggles it', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/Users/k/proj'
-  const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: [['a b.png', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['c.txt', 'file']] }, status: '', numstat: '' }, ran)
+  const exits: Record<string, [number, string]> = {}
+  const clock = world(on, { exits, os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: [['a b.png', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['c.txt', 'file']] }, status: '', numstat: '' }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
@@ -1480,11 +1494,21 @@ test('macOS: space on a file opens Quick Look, space on a folder still toggles i
   const look = ran.find(a => a[0] === 'sh' && (a[2] ?? '').includes('qlmanage -p'))
   expect(look?.at(-1)).toBe(`${root}/a b.png`)
   expect(ran.some(a => a[0] === 'open')).toBe(false)
+  const failure = ['toast', `could not preview ${root}/a b.png with Quick Look`]
+  expect(ran).not.toContainEqual(failure)
+  exits.sh = [7, '']
+  await ui.post({ key: 'space' }, { in: 'rows' })
+  await clock.settle()
+  expect(ran).toContainEqual(failure)
+  delete exits.sh
   await ui.post({ press: `${root}/sub` }, { in: 'rows' })
   await clock.settle()
-  await ui.post({ key: ' ' }, { in: 'rows' })
+  const expanded = async () => treeRows(await ui.drawn()).rows.some(r => r.id === `${root}/sub/c.txt`)
+  expect(await expanded()).toBe(true)
+  await ui.post({ key: 'space' }, { in: 'rows' })
   await clock.settle()
-  expect(ran.filter(a => a[0] === 'sh' && (a[2] ?? '').includes('qlmanage')).length).toBe(1)
+  expect(await expanded()).toBe(false)
+  expect(ran.filter(a => a[0] === 'sh' && (a[2] ?? '').includes('qlmanage')).length).toBe(2)
   await ui.unmount()
 })
 
@@ -4104,7 +4128,7 @@ test('desktop goto: the folder icon opens the path field over native rows with h
   await ui.unmount()
 })
 
-test('goto opens from z when ~/ is typed, stays open through a short focus blip, as the Desktop app reports while focus moves into the field, and closes once the pane stays unfocused without pulling focus back', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('goto opens from z when ~/ is typed, stays open through successive short focus blips (#109), as the Desktop app reports while focus moves into the field, and closes once the pane stays unfocused without pulling focus back', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, GOTO_WORLD(root), [])
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
@@ -4121,13 +4145,16 @@ test('goto opens from z when ~/ is typed, stays open through a short focus blip,
   await clock.settle()
   await blip.unmount()
   const back = await mount(true)
-  await clock.advance(1000)
+  await clock.advance(250)
   await clock.settle()
   expect(JSON.stringify(await back.drawn())).toContain('"key":"goto"')
   await back.unmount()
   const before = opens.length
   const blurred = await mount(false)
-  await clock.advance(600)
+  await clock.advance(100)
+  await clock.settle()
+  expect(JSON.stringify(await blurred.drawn())).toContain('"key":"goto"')
+  await clock.advance(300)
   await clock.settle()
   expect(JSON.stringify(await blurred.drawn())).not.toContain('"key":"goto"')
   expect(opens.slice(before).some(o => has(o, 'focus') && o.focus === true)).toBe(false)
@@ -6081,7 +6108,9 @@ function pageFrame() {
     let scheduled = false
     const timers: { ms: number; fn: () => void }[] = []
     const held: { key?: (e: ClientKeyEvent) => void } = {}
+    const preferences = { isWindowFocused: true, isMotionReduced: false, beneath: [] }
     const surface: ClientSurface<S> = {
+      ...preferences,
       elements,
       get state() {
         return state
@@ -6130,6 +6159,11 @@ function pageFrame() {
     settle()
     return {
       timers: () => timers.length,
+      update: (flags: Partial<typeof preferences>) => {
+        Object.assign(surface, flags)
+        render()
+        settle()
+      },
       run: (ms: number) => {
         for (const t of [...timers]) for (let i = 0; i < Math.floor(ms / t.ms); i++) {
           t.fn()
@@ -6183,6 +6217,17 @@ test('desktop (#94): a big tree mounting while four rows shimmer and a key is he
   expect(row).toBeDefined()
   for (let i = 0; i < 30; i++) row?.key({ key: 'j' })
   expect(frame.wire.sent).toBeLessThan((PAGE_LIMIT * 3) / 4)
+  const lit = mounted.filter((_, i) => drawn[i]?.module === 'hooks/rows.tsx')
+  for (const flags of [{ isWindowFocused: false }, { isWindowFocused: true, isMotionReduced: true }]) {
+    for (const client of lit) client.update(flags)
+    const before = frame.wire.sent
+    for (const client of lit) client.run(1000)
+    expect(frame.wire.sent - before).toBe(0)
+  }
+  for (const client of lit) {
+    client.update({ isMotionReduced: false })
+    expect(client.timers()).toBe(1)
+  }
   await ui.unmount()
 })
 
@@ -6817,6 +6862,47 @@ test('desktop: a narrow pane drops toolbar buttons in the same order as the term
   expect(kept).not.toContain('"key":"button-autocollapse"')
   expect(kept).toContain('"key":"button-shimmer"')
   await mid.unmount()
+})
+
+test('terminal colors follow the custom theme base, including edits under the same name (#110)', { timeoutMs: 20_000 }, async ($, on) => {
+  const root = 'C:/work'
+  const dir = '/My Settings/themes'
+  const file = `${dir}/sample.json`
+  const files: Record<string, string> = {}
+  const mtimes = { [file]: 1 }
+  const clock = world(on, { os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\me', CLAUDE_CONFIG_DIR: 'C:\\My Settings\\' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['src', 'dir']], [dir]: [['sample.json', 'file']] }, files, mtimes }, [])
+  on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: 'custom:sample', provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  for (const [content, selection, ground] of [
+    [undefined, 238],
+    ['{', 238],
+    ['{"base":"light"}', 252],
+    ['{"base":"dark"}', 238],
+    ['{"base":"light-daltonized"}', 251],
+    ['{"base":"dark-daltonized"}', 238],
+    ['{"base":"light-ansi"}', 248],
+    ['{', 248, 'ansi256(255)'],
+    ['{}', 248, 'ansi256(255)'],
+    ['{"base":null}', 248, 'ansi256(255)'],
+    [undefined, 248, 'ansi256(255)'],
+    ['{"base":"light"}', 252],
+    ['{"base":"dark-ansi"}', 238],
+    [undefined, 238],
+  ] as const) {
+    if (content === undefined) delete files[file]
+    else files[file] = content
+    mtimes[file] = (mtimes[file] ?? 0) + 1
+    await pane.redraw(paneProps(60))
+    await clock.settle()
+    const drawn = await pane.drawn()
+    const box = propsOf(drawn)
+    expect(has(box, 'backgroundColor') ? box.backgroundColor : undefined).toBe(ground)
+    expect(treeRows(drawn).activeBg).toBe(`ansi256(${selection})`)
+    expect(JSON.stringify(drawn)).toContain(`"backgroundColor":"ansi256(${selection === 238 ? 236 : 254})"`)
+  }
+  await pane.unmount()
 })
 
 for (const [theme, folder] of [['dark', 'ansi256(12)'], ['light', 'ansi256(4)']] as const) {
