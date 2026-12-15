@@ -388,6 +388,19 @@ const hostTool = (input: { tool: string; [field: string]: unknown }) => input as
 const STAMP = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/
 const NERD = /[\u{e000}-\u{f8ff}\u{f0000}-\u{fffff}]/u
 
+test('a tree at a drive root keeps the first character of deleted files and untracked folders', { timeoutMs: 20_000 }, async ($, on) => {
+  const root = 'C:/'
+  const ran: Ran = []
+  const clock = world(on, { os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\me' }, cwd: root, top: root, status: '## main\0 D gone.ts\0?? new/\0', numstat: '', dirs: { [root]: [['new', 'dir']] } }, ran)
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  expect(ran.find(a => a.includes('ls-files') && a.includes('-o'))?.at(-1)).toBe('new')
+  expect(treeRows(await pane.drawn()).rows.find(r => r.id === 'C:/gone.ts')?.left.some(s => s.t === 'gone.ts')).toBe(true)
+  await pane.unmount()
+})
+
 test('macOS Claude Code app: desktop pane draws, selects, opens with open', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/Users/k/proj'
