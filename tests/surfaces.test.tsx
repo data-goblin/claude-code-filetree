@@ -1482,7 +1482,8 @@ test("open with editor in herdr: a failed split shows herdr's message and sends 
 test('macOS: space on a file opens Quick Look, space on a folder still toggles it', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/Users/k/proj'
-  const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: [['a b.png', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['c.txt', 'file']] }, status: '', numstat: '' }, ran)
+  const exits: Record<string, [number, string]> = {}
+  const clock = world(on, { exits, os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: [['a b.png', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['c.txt', 'file']] }, status: '', numstat: '' }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
@@ -1493,11 +1494,21 @@ test('macOS: space on a file opens Quick Look, space on a folder still toggles i
   const look = ran.find(a => a[0] === 'sh' && (a[2] ?? '').includes('qlmanage -p'))
   expect(look?.at(-1)).toBe(`${root}/a b.png`)
   expect(ran.some(a => a[0] === 'open')).toBe(false)
+  const failure = ['toast', `could not preview ${root}/a b.png with Quick Look`]
+  expect(ran).not.toContainEqual(failure)
+  exits.sh = [7, '']
+  await ui.post({ key: 'space' }, { in: 'rows' })
+  await clock.settle()
+  expect(ran).toContainEqual(failure)
+  delete exits.sh
   await ui.post({ press: `${root}/sub` }, { in: 'rows' })
   await clock.settle()
-  await ui.post({ key: ' ' }, { in: 'rows' })
+  const expanded = async () => treeRows(await ui.drawn()).rows.some(r => r.id === `${root}/sub/c.txt`)
+  expect(await expanded()).toBe(true)
+  await ui.post({ key: 'space' }, { in: 'rows' })
   await clock.settle()
-  expect(ran.filter(a => a[0] === 'sh' && (a[2] ?? '').includes('qlmanage')).length).toBe(1)
+  expect(await expanded()).toBe(false)
+  expect(ran.filter(a => a[0] === 'sh' && (a[2] ?? '').includes('qlmanage')).length).toBe(2)
   await ui.unmount()
 })
 
