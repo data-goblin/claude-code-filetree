@@ -15,7 +15,8 @@ import { DESK, ICONS } from '../hooks/svg'
 import { badPattern, stamp } from '../hooks/tree'
 
 type World = {
-  os: 'darwin' | 'linux' | 'win32'
+  os: 'darwin' | 'linux' | 'win32' | 'wsl'
+  remoteWorkspace?: boolean
   env: Record<string, string>
   cwd: string
   top: string
@@ -74,6 +75,11 @@ function world(on: On, w: World, ran: Ran) {
   const clock = mock.clock(on, { now: 1_800_000_000_000 })
   mock.store(on)
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('session.info', () => ({ value: {
+    transcriptPath: '',
+    platform: w.remoteWorkspace ? 'windows' : w.os === 'darwin' ? 'macos' : w.os === 'win32' ? 'windows' : w.os,
+    isWorkspaceRemote: w.remoteWorkspace,
+  } }))
   on('session.cwd', () => ({ value: w.cwd }))
   on('session.id', () => ({ value: 'test-session' }))
   on('command.list', () => ({ value: w.noCd ? [] : [{ name: 'cd', description: 'cd', source: 'builtin' as const }] }))
@@ -496,10 +502,10 @@ test('Windows: backslash paths shimmer, open hands the path to PowerShell as dat
   await ui.unmount()
 })
 
-test('Linux unchanged: GNU find -newermt outside a repo, xdg-open detached', { timeoutMs: 20_000 }, async ($, on) => {
+test('WSL uses Linux scans and xdg-open even with a Windows OS variable', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/scratch'
-  const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a\\b.txt', 'file'], ['c.txt', 'file']] }, status: '', numstat: '' }, ran)
+  const clock = world(on, { os: 'wsl', env: { OS: 'Windows_NT', HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a\\b.txt', 'file'], ['c.txt', 'file']] }, status: '', numstat: '' }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
@@ -516,6 +522,7 @@ test('Linux unchanged: GNU find -newermt outside a repo, xdg-open detached', { t
   const opener = ran.find(a => a[0] === 'sh' && a[2]?.includes('setsid -f -w'))
   expect(opener?.[2]).toContain('</dev/null >/dev/null 2>&1')
   expect(opener?.at(-1)).toBe(`${root}/c.txt`)
+  expect(ran.some(a => a[0] === 'uname')).toBe(false)
   await ui.unmount()
 })
 
@@ -1420,7 +1427,7 @@ for (const [surface, os] of [['terminal', 'darwin'], ['desktop', 'darwin'], ['te
     await ui.post({ press: `${root}/a.md` }, zone)
     await ui.post({ press: `${root}/a.md` }, zone)
     await clock.settle()
-    expect(ran.filter(a => a[0] !== 'uname')).toEqual([['toast', 'Open with: editor requires tmux or herdr on Linux or macOS. Clear Open with to use the default app, or set a custom command.']])
+    expect(ran).toEqual([['toast', 'Open with: editor requires tmux or herdr on Linux or macOS. Clear Open with to use the default app, or set a custom command.']])
     await ui.unmount()
   })
 }
@@ -1479,11 +1486,11 @@ test("open with editor in herdr: a failed split shows herdr's message and sends 
   await ui.unmount()
 })
 
-test('macOS: space on a file opens Quick Look, space on a folder still toggles it', { timeoutMs: 20_000 }, async ($, on) => {
+test('a remote macOS workspace uses Quick Look even on a Windows client, and space on a folder still toggles it', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/Users/k/proj'
   const exits: Record<string, [number, string]> = {}
-  const clock = world(on, { exits, os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: [['a b.png', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['c.txt', 'file']] }, status: '', numstat: '' }, ran)
+  const clock = world(on, { exits, os: 'darwin', remoteWorkspace: true, env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: [['a b.png', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['c.txt', 'file']] }, status: '', numstat: '' }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
