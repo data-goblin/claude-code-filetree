@@ -1,3 +1,5 @@
+import { isAbsolute, join, posix } from './tree'
+import { has } from './util'
 import type { EngineInterface, PluginOptions, Timer } from 'claude-code'
 import type { FileTree } from '../types'
 import { settings, machine, flashing } from './state'
@@ -133,12 +135,39 @@ export async function toggleTime($: EngineInterface): Promise<void> {
   await pressButton($, 'column', BUTTONS.column.read(await get($)) === 'age' ? 'date' : 'age')
 }
 
+async function terminalTheme($: EngineInterface, value: unknown): Promise<typeof machine.terminalTheme> {
+  if (typeof value !== 'string') return 'dark'
+  if (!value.startsWith('custom:')) return value.startsWith('light') ? 'light' : 'dark'
+  const name = value.slice('custom:'.length)
+  if (!name || /[\\/:\0]/.test(name) || name === '.' || name === '..') return 'dark'
+  const dir = posix((await $.env.get('CLAUDE_CONFIG_DIR')) || (machine.home && join(machine.home, '.claude')))
+  return isAbsolute(dir) ? { path: join(dir, `themes/${name}.json`), light: false } : 'dark'
+}
+
+export async function lightTerminal($: EngineInterface): Promise<boolean> {
+  const theme = machine.terminalTheme
+  if (typeof theme === 'string') return theme === 'light'
+  try {
+    const { mtimeMs, size } = await $.fs.stat(theme.path)
+    const stamp = `${mtimeMs}:${size}`
+    if (stamp !== theme.stamp) {
+      const file: unknown = JSON.parse(await $.fs.read(theme.path))
+      theme.light = has(file, 'base') && file.base === 'light'
+      theme.stamp = stamp
+    }
+    return theme.light
+  } catch {
+    delete theme.stamp
+    return false
+  }
+}
+
 export async function readConfig($: EngineInterface): Promise<void> {
   const rows = await $.config.list()
   const theme = rows.find(r => r.key === 'theme')
-  const light = typeof theme?.value === 'string' && theme.value.startsWith('light')
-  let changed = light !== machine.lightTerminal
-  machine.lightTerminal = light
+  const next = await terminalTheme($, theme?.value)
+  let changed = next !== machine.terminalTheme
+  machine.terminalTheme = next
   for (const name of NAMES) {
     const value = pick(name, rows.find(r => KEYS[name].test(r.key))?.value)
     if (value === undefined || value === BUTTONS[name].read(await get($))) continue

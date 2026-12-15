@@ -1,3 +1,4 @@
+import { lightTerminal } from './buttons'
 import type { RenderInputOf, EngineInterface } from 'claude-code'
 import { settings, machine, guarding, ui } from './state'
 import { get } from './store'
@@ -30,7 +31,7 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
   const desk = e.surface === 'desktop' && Boolean(Svg)
   const Image = 'Image' in elements ? elements.Image : undefined
   const t = await get($)
-  const light = e.surface !== 'desktop' && machine.lightTerminal
+  const light = e.surface !== 'desktop' && await lightTerminal($)
   const theme: Theme = { ...(e.surface === 'terminal' && !light ? DARK_TERMINAL_THEME : DEFAULT_THEME), ...settings.palette.theme }
   const tones = light ? LIGHT_TONES : TONES
   const mutedText = theme.muted ? { color: theme.muted } : { dimColor: true }

@@ -6819,6 +6819,30 @@ test('desktop: a narrow pane drops toolbar buttons in the same order as the term
   await mid.unmount()
 })
 
+test('terminal colors follow the custom theme base, including edits under the same name (#110)', { timeoutMs: 20_000 }, async ($, on) => {
+  const root = 'C:/work'
+  const dir = '/My Settings/themes'
+  const file = `${dir}/sample.json`
+  const files: Record<string, string> = { [file]: '{"base":"light"}' }
+  const mtimes = { [file]: 1 }
+  const clock = world(on, { os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\me', CLAUDE_CONFIG_DIR: 'C:\\My Settings\\' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['src', 'dir']], [dir]: [['sample.json', 'file']] }, files, mtimes }, [])
+  on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: 'custom:sample', provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  for (const [content, light] of [['{"base":"light"}', true], ['{"base":"dark"}', false], ['{"base":"light"}', true], ['{', false], [undefined, false]] as const) {
+    if (content === undefined) delete files[file]
+    else files[file] = content
+    mtimes[file] = (mtimes[file] ?? 0) + 1
+    await pane.redraw(paneProps(60))
+    await clock.settle()
+    const drawn = await pane.drawn()
+    expect(treeRows(drawn).activeBg).toBe(light ? 'ansi256(252)' : 'ansi256(238)')
+    expect(JSON.stringify(drawn)).toContain(`"backgroundColor":"ansi256(${light ? 254 : 236})"`)
+  }
+  await pane.unmount()
+})
+
 for (const [theme, folder] of [['dark', 'ansi256(12)'], ['light', 'ansi256(4)']] as const) {
   test(`terminal with a ${theme} Claude theme: folders draw in ${folder}; a dark terminal takes the bright blue, since its ANSI blue can sink into the background, and a light one keeps the plain blue (#78)`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
     const root = '/home/k/proj'
