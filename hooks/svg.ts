@@ -1,8 +1,8 @@
-import { isLight } from './term'
+import { isLight, type ThemeBase } from './term'
 import type { FileNode } from '../types'
 
 import { isMemory } from './icons'
-import { type Rgb, ratio, rgbOf } from './pixmap'
+import { type Rgb, isPale, ratio, rgbOf } from './pixmap'
 import { DESK_TINTS } from './tints'
 import { MATERIAL_EXTS, MATERIAL_ICONS, MATERIAL_LIGHT_EXTS, MATERIAL_LIGHT_NAMES, MATERIAL_NAMES } from './material'
 
@@ -291,17 +291,16 @@ export function barSvg(color: string): string {
 
 const SELECTION_MIN = 1.3
 
-function shade(bg: string, rgb: Rgb, light: boolean): string {
-  if (!light) return lighten(bg, 0.14)
+function shade(bg: string, rgb: Rgb): string {
+  if (!isPale(rgb)) return lighten(bg, 0.14)
   return `#${rgb.map(c => Math.round(c * 0.86).toString(16).padStart(2, '0')).join('')}`
 }
 
-export function selectionOn(selection: string, bg: string, base: string): string {
-  const light = isLight(base)
-  const fallback = base === 'light-ansi' ? 'ansi256(248)' : base === 'light-daltonized' ? 'ansi256(251)' : light ? 'ansi256(252)' : 'ansi256(238)'
+export function selectionOn(selection: string, bg: string, base: ThemeBase): string {
+  const fallback = base === 'unknown' ? 'selectionBg' : base === 'light-ansi' ? 'ansi256(248)' : base === 'light-daltonized' ? 'ansi256(251)' : isLight(base) ? 'ansi256(252)' : 'ansi256(238)'
   const back = rgbOf(bg)
-  if (!selection || selection === 'ansi256(0)') return back ? shade(bg, back, light) : fallback
+  if (!selection || selection === 'ansi256(0)') return back ? shade(bg, back) : fallback
   const sel = rgbOf(selection)
   if (!sel || !back) return selection
-  return ratio(sel, back) >= SELECTION_MIN ? selection : shade(bg, back, light)
+  return ratio(sel, back) >= SELECTION_MIN ? selection : shade(bg, back)
 }

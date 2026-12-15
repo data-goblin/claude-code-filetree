@@ -10,7 +10,7 @@ import { readOptions } from '../hooks/options'
 import { CLEAN, POLICY, POSTER } from '../hooks/peek'
 import { compileRegex, compileSpans, toEre } from '../hooks/regex'
 import { fileRefs, markdownSplit } from '../hooks/refs'
-import { DESK, ICONS } from '../hooks/svg'
+import { DESK, ICONS, selectionOn } from '../hooks/svg'
 import { badPattern, stamp } from '../hooks/tree'
 
 import { type World, type Ran, opens, registered, spawns, world, mountPane, paneProps, texts, has, kids, propsOf, isRowsProps, rowsProps, treeRows, PNG_1PX, GUARD_WORLD, WORK_WORLD, workSession } from './world'
@@ -5763,6 +5763,33 @@ test('desktop: a narrow pane drops toolbar buttons in the same order as the term
   expect(kept).not.toContain('"key":"button-autocollapse"')
   expect(kept).toContain('"key":"button-shimmer"')
   await mid.unmount()
+})
+
+test('rows use theme colors when the light or dark base is unknown, and follow a palette background (#110)', { timeoutMs: 20_000 }, async ($, on) => {
+  const root = '/work'
+  const clock = world(on, { os: 'linux', env: { HOME: '/home/me' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['src', 'dir']] } }, [])
+  let theme = 'auto'
+  on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: theme, provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
+  for (const [value, selection, search, tone] of [
+    ['auto', 'selectionBg', 'userMessageBackground', 'warning'],
+    ['dark', 'ansi256(238)', 'ansi256(236)', '#f97316'],
+    ['custom:some-plugin:paper', 'selectionBg', 'userMessageBackground', 'warning'],
+    ['light', 'ansi256(252)', 'ansi256(254)', '#7c2d12'],
+  ] as const) {
+    theme = value
+    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+    await clock.settle()
+    const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+    const drawn = await pane.drawn()
+    expect(treeRows(drawn).activeBg).toBe(selection)
+    expect(treeRows(drawn).tones.orange?.bright[0]).toBe(tone)
+    expect(JSON.stringify(drawn)).toContain(`"backgroundColor":"${search}"`)
+    await pane.unmount()
+  }
+  for (const base of ['dark', 'light', 'unknown'] as const) {
+    expect(selectionOn('ansi256(0)', '#fffcf0', base)).toBe('#dbd9ce')
+    expect(selectionOn('ansi256(0)', '#1e1e1e', base)).toBe('#3e3e3e')
+  }
 })
 
 for (const [theme, folder] of [['dark', 'ansi256(12)'], ['light', 'ansi256(4)']] as const) {

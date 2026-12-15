@@ -6,6 +6,7 @@ import { mapping, previewing, settings, machine } from './state'
 import { usageOf } from './scans'
 import { layout, type Tile, REST, layoutPixels, draw } from './treemap'
 import { colorOf } from './term'
+import { LIGHT_TONES, TONES } from './git'
 import { type Rgb, boxLook, over, inkOn, readable, fitPixels, textHeight, type PixelLook, png, paint } from './pixmap'
 import { isIgnored } from './listing'
 import { inside, formatSize } from './tree'
@@ -15,7 +16,7 @@ import { PANE } from './consts'
 import type { RowsProps } from './rows'
 
 export function mapPane($: EngineInterface, c: Look & Layout & Columns, anchor: string): { content: RenderElement; status: string } {
-  const { e, t, Box, Text, Client, Image, theme, tones, light, mutedText, rowColors } = c
+  const { e, t, Box, Text, Client, Image, theme, light, mutedText, rowColors } = c
   let content: RenderElement
   let status = ''
   mapping.mapAnchor = anchor
@@ -46,7 +47,7 @@ export function mapPane($: EngineInterface, c: Look & Layout & Columns, anchor: 
     const hot = lit.find(f => inside(tile.path, f))
     const warm = !hot && tile.parent ? lit.find(f => inside(tile.parent?.path ?? '', f)) : undefined
     const from = hot ?? warm
-    const tone = from ? colorOf(tones[t.flashTones[from] ?? 'orange']?.solid ?? theme.accent, machine.termColors, light) : undefined
+    const tone = from ? colorOf((light ? LIGHT_TONES : TONES)[t.flashTones[from] ?? 'orange']?.solid ?? theme.accent, machine.termColors, light) : undefined
     const lift: [Rgb, number] | undefined = picked ? [ink, 0.85] : hot && tone ? [tone, 0.8] : tone ? [paper, 0.35] : undefined
     return { tone, lift }
   }
