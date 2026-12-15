@@ -150,21 +150,22 @@ async function terminalTheme($: EngineInterface, value: unknown): Promise<typeof
   return { path, light: typeof current === 'object' && current.path === path && current.light }
 }
 
-export async function lightTerminal($: EngineInterface): Promise<boolean> {
+export async function terminalColors($: EngineInterface): Promise<{ light: boolean; ground?: string }> {
   const theme = machine.terminalTheme
-  if (typeof theme === 'string') return theme === 'light'
+  if (typeof theme === 'string') return { light: theme === 'light' }
   try {
     const { mtimeMs, size } = await $.fs.stat(theme.path)
     const stamp = `${mtimeMs}:${size}`
-    if (stamp !== theme.stamp) {
-      const file: unknown = JSON.parse(await $.fs.read(theme.path))
-      if (has(file, 'base') && typeof file.base === 'string') theme.light = isLight(file.base)
+    if (stamp === theme.stamp) return theme
+    const file: unknown = JSON.parse(await $.fs.read(theme.path))
+    if (has(file, 'base') && typeof file.base === 'string') {
+      theme.light = isLight(file.base)
       theme.stamp = stamp
+      return theme
     }
-  } catch {
-    delete theme.stamp
-  }
-  return theme.light
+  } catch {}
+  delete theme.stamp
+  return { light: theme.light, ground: theme.light ? 'ansi256(255)' : undefined }
 }
 
 export async function readConfig($: EngineInterface): Promise<void> {

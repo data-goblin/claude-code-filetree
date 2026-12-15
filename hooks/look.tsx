@@ -1,4 +1,4 @@
-import { lightTerminal } from './buttons'
+import { terminalColors } from './buttons'
 import type { RenderInputOf, EngineInterface } from 'claude-code'
 import { settings, machine, guarding, ui } from './state'
 import { get } from './store'
@@ -31,7 +31,8 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
   const desk = e.surface === 'desktop' && Boolean(Svg)
   const Image = 'Image' in elements ? elements.Image : undefined
   const t = await get($)
-  const light = e.surface !== 'desktop' && await lightTerminal($)
+  const terminal = e.surface === 'terminal' ? await terminalColors($) : undefined
+  const light = terminal?.light ?? false
   const theme: Theme = { ...(e.surface === 'terminal' && !light ? DARK_TERMINAL_THEME : DEFAULT_THEME), ...settings.palette.theme }
   const tones = light ? LIGHT_TONES : TONES
   const mutedText = theme.muted ? { color: theme.muted } : { dimColor: true }
@@ -92,7 +93,7 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
   const tint = (c: string | undefined) => (c === '' ? { dimColor: true } : c === undefined ? {} : !desk ? { color: c } : c === theme.muted ? { dimColor: true } : c === theme.accent ? { color: 'suggestion' } : c === theme.urgent ? { color: 'error' } : { color: ink(c, c) })
   const bgRgb = rgbOf(theme.bg)
   const clear = e.surface === 'terminal' && Boolean(settings.paneGround.backgroundColor)
-  const ground = clear ? undefined : theme.bg || undefined
+  const ground = clear ? undefined : theme.bg || terminal?.ground
   const searchBg = clear ? undefined : bgRgb ? toHex(over(bgRgb, rgbOf(theme.fg) ?? (light ? [0, 0, 0] : [255, 255, 255]), 0.07)) : light ? 'ansi256(254)' : 'ansi256(236)'
   const glow = (color: string, id: string) => (ui.hovered === id ? lighten(color) : color)
   const flagOf = { case: 'searchCase', regex: 'searchRegex', content: 'searchContent' } as const
