@@ -6864,6 +6864,47 @@ test('desktop: a narrow pane drops toolbar buttons in the same order as the term
   await mid.unmount()
 })
 
+test('terminal colors follow the custom theme base, including edits under the same name (#110)', { timeoutMs: 20_000 }, async ($, on) => {
+  const root = 'C:/work'
+  const dir = '/My Settings/themes'
+  const file = `${dir}/sample.json`
+  const files: Record<string, string> = {}
+  const mtimes = { [file]: 1 }
+  const clock = world(on, { os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\me', CLAUDE_CONFIG_DIR: 'C:\\My Settings\\' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['src', 'dir']], [dir]: [['sample.json', 'file']] }, files, mtimes }, [])
+  on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: 'custom:sample', provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  for (const [content, selection, ground] of [
+    [undefined, 238],
+    ['{', 238],
+    ['{"base":"light"}', 252],
+    ['{"base":"dark"}', 238],
+    ['{"base":"light-daltonized"}', 251],
+    ['{"base":"dark-daltonized"}', 238],
+    ['{"base":"light-ansi"}', 248],
+    ['{', 248, 'ansi256(255)'],
+    ['{}', 248, 'ansi256(255)'],
+    ['{"base":null}', 248, 'ansi256(255)'],
+    [undefined, 248, 'ansi256(255)'],
+    ['{"base":"light"}', 252],
+    ['{"base":"dark-ansi"}', 238],
+    [undefined, 238],
+  ] as const) {
+    if (content === undefined) delete files[file]
+    else files[file] = content
+    mtimes[file] = (mtimes[file] ?? 0) + 1
+    await pane.redraw(paneProps(60))
+    await clock.settle()
+    const drawn = await pane.drawn()
+    const box = propsOf(drawn)
+    expect(has(box, 'backgroundColor') ? box.backgroundColor : undefined).toBe(ground)
+    expect(treeRows(drawn).activeBg).toBe(`ansi256(${selection})`)
+    expect(JSON.stringify(drawn)).toContain(`"backgroundColor":"ansi256(${selection === 238 ? 236 : 254})"`)
+  }
+  await pane.unmount()
+})
+
 for (const [theme, folder] of [['dark', 'ansi256(12)'], ['light', 'ansi256(4)']] as const) {
   test(`terminal with a ${theme} Claude theme: folders draw in ${folder}; a dark terminal takes the bright blue, since its ANSI blue can sink into the background, and a light one keeps the plain blue (#78)`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
     const root = '/home/k/proj'
