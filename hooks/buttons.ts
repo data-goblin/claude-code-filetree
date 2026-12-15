@@ -4,6 +4,7 @@ import { settings, machine, flashing } from './state'
 import { get, patch } from './store'
 import { armCollapse, autoCollapseOn } from './activity'
 
+export type FiletreeOptions = Partial<Pick<PluginOptions, keyof typeof import('../.claude-plugin/plugin.json').userConfig>>
 export type ButtonName = 'shimmer' | 'hidden' | 'column' | 'collapse'
 
 type Button = {
@@ -97,7 +98,7 @@ function pick(name: ButtonName, raw: unknown): string | undefined {
   return typeof raw === 'string' && BUTTONS[name].values.includes(raw) ? raw : undefined
 }
 
-export function readButtons(options: PluginOptions): void {
+export function readButtons(options: FiletreeOptions): void {
   for (const name of NAMES) BUTTONS[name].write(pick(name, options?.[name]) ?? BUTTONS[name].fallback)
 }
 

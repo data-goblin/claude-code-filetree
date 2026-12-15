@@ -1,10 +1,9 @@
-import type { PluginOptions } from 'claude-code'
 import { settings, ui } from './state'
 import { dateFormat, clockSetting, ageStyle } from './tree'
 import { parsePalette } from './palette'
 import { diffGroups } from './diff'
 import { terminalTarget } from './open'
-import { readButtons } from './buttons'
+import { type FiletreeOptions, readButtons } from './buttons'
 
 const CLEAR_PANE = [2, 1, 311] as const
 export const CLEAR_PANE_VERSION = CLEAR_PANE.join('.')
@@ -20,7 +19,7 @@ export function clearPane(): void {
   settings.paneGround = { backgroundColor: 'transparent' }
 }
 
-export function readOptions(options: PluginOptions): void {
+export function readOptions(options: FiletreeOptions): void {
   settings.glyphSetting = typeof options?.glyphs === 'string' ? options.glyphs : 'auto'
   readButtons(options)
   const activity = typeof options?.activity === 'string' ? options.activity : 'reads and writes'

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'release/**']
-    paths: ['hooks/**', 'tests/**', 'types/**', 'scripts/**', 'tsconfig*.json', '.oxlintrc.json', '.github/workflows/**']
+    paths: ['.claude-plugin/plugin.json', 'hooks/**', 'tests/**', 'types/**', 'scripts/**', 'tsconfig*.json', '.oxlintrc.json', '.github/workflows/**']
   pull_request:
-    paths: ['hooks/**', 'tests/**', 'types/**', 'scripts/**', 'tsconfig*.json', '.oxlintrc.json', '.github/workflows/**']
+    paths: ['.claude-plugin/plugin.json', 'hooks/**', 'tests/**', 'types/**', 'scripts/**', 'tsconfig*.json', '.oxlintrc.json', '.github/workflows/**']
 
 permissions:
   contents: read
