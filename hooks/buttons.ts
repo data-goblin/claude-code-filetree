@@ -135,9 +135,12 @@ export async function toggleTime($: EngineInterface): Promise<void> {
   await pressButton($, 'column', BUTTONS.column.read(await get($)) === 'age' ? 'date' : 'age')
 }
 
+function isLight(base: unknown): boolean {
+  return typeof base === 'string' && base.startsWith('light')
+}
+
 async function terminalTheme($: EngineInterface, value: unknown): Promise<typeof machine.terminalTheme> {
-  if (typeof value !== 'string') return 'dark'
-  if (!value.startsWith('custom:')) return value.startsWith('light') ? 'light' : 'dark'
+  if (typeof value !== 'string' || !value.startsWith('custom:')) return isLight(value) ? 'light' : 'dark'
   const name = value.slice('custom:'.length)
   if (!name || /[\\/:\0]/.test(name) || name === '.' || name === '..') return 'dark'
   const dir = posix((await $.env.get('CLAUDE_CONFIG_DIR')) || (machine.home && join(machine.home, '.claude')))
@@ -152,7 +155,7 @@ export async function lightTerminal($: EngineInterface): Promise<boolean> {
     const stamp = `${mtimeMs}:${size}`
     if (stamp !== theme.stamp) {
       const file: unknown = JSON.parse(await $.fs.read(theme.path))
-      theme.light = has(file, 'base') && file.base === 'light'
+      theme.light = has(file, 'base') && isLight(file.base)
       theme.stamp = stamp
     }
     return theme.light

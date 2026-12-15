@@ -6830,7 +6830,16 @@ test('terminal colors follow the custom theme base, including edits under the sa
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  for (const [content, light] of [['{"base":"light"}', true], ['{"base":"dark"}', false], ['{"base":"light"}', true], ['{', false], [undefined, false]] as const) {
+  for (const [content, light] of [
+    ['{"base":"light"}', true],
+    ['{"base":"dark"}', false],
+    ['{"base":"light-daltonized"}', true],
+    ['{"base":"dark-daltonized"}', false],
+    ['{"base":"light-ansi"}', true],
+    ['{', false],
+    ['{"base":"dark-ansi"}', false],
+    [undefined, false],
+  ] as const) {
     if (content === undefined) delete files[file]
     else files[file] = content
     mtimes[file] = (mtimes[file] ?? 0) + 1
