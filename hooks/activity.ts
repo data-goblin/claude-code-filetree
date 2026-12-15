@@ -5,7 +5,7 @@ import type { EngineInterface } from 'claude-code'
 import { get, patch } from './store'
 import { BRANCH_ROW } from './consts'
 import { ancestorsOf, join, inside, underAny, dirname, posix } from './tree'
-import { exists } from './util'
+import { removeTemp, exists } from './util'
 import { settleSizes, staleSizes } from './sizes'
 import { changedInRepo, changedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
 import { followCwd } from './root'
@@ -163,7 +163,7 @@ export function scheduleScan($: EngineInterface, job: Job): void {
         await afterBash($, jobs)
       } finally {
         const marks = jobs.map(j => j.since.mark).filter(Boolean)
-        if (marks.length) await $.process.run(['rm', '-f', ...marks], { timeoutMs: 3_000 }).catch(() => undefined)
+        await Promise.all(marks.map(mark => removeTemp($, mark)))
       }
     }
   })().finally(() => {

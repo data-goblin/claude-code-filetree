@@ -19,6 +19,10 @@ export function osName($: EngineInterface): Promise<'linux' | 'darwin' | 'win32'
   return platform
 }
 
+export function removeTemp($: EngineInterface, path: string): Promise<void> {
+  return $.fs.remove(path).catch(() => undefined)
+}
+
 export async function cwdOf($: EngineInterface): Promise<string> {
   return posix(await $.session.cwd())
 }
