@@ -30,6 +30,10 @@ export function ratio(a: Rgb, b: Rgb): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
+export function isPale(color: Rgb): boolean {
+  return ratio(color, [0, 0, 0]) > ratio(color, [255, 255, 255])
+}
+
 export function inkOn(fill: Rgb, inks: Rgb[]): Rgb {
   return inks.reduce((best, c) => (ratio(c, fill) > ratio(best, fill) ? c : best))
 }

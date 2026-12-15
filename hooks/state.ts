@@ -2,7 +2,7 @@ import type { DiffGroups } from './diff'
 import type { Target } from './open'
 import { parsePalette, type Palette } from './palette'
 import type { Change, Clock, DateFormat, AgeStyle } from './tree'
-import type { TermColors } from './term'
+import type { TermColors, ThemeBase } from './term'
 import type { FileTree, RootMode } from '../types'
 import type { Timer } from 'claude-code'
 import type { Touch } from './work'
@@ -96,7 +96,7 @@ export const settings: Settings = {
 }
 
 type Machine = {
-  terminalTheme: string | { path: string; stamp?: string; base: string }
+  terminalTheme: ThemeBase | { path: string; stamp?: string; base: ThemeBase }
   noNerd: boolean
   inTmux: boolean
   inHerdr: boolean
