@@ -1,4 +1,5 @@
 import type { EngineInterface } from 'claude-code'
+import { osName } from './util'
 
 export type KeyWant = { readonly context: string; readonly key: string; readonly action: string; readonly shadows?: readonly string[] }
 
@@ -99,7 +100,7 @@ async function placeKeys($: EngineInterface, path: string): Promise<Place | { re
   const target = own.realPath
   if (!target) return { refused: `cannot resolve where ${path} leads` }
   if (own.kind !== 'file') return { refused: `${target} is not a regular file` }
-  if ((await $.env.get('OS')) === 'Windows_NT') return { path: target, atomic: false }
+  if ((await osName($)) === 'win32') return { path: target, atomic: false }
   if ((await $.process.run(['test', '-w', target])).exitCode !== 0) return { refused: `${target} is read-only` }
   return { path: target, atomic: true }
 }
