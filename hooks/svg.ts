@@ -1,3 +1,4 @@
+import { isLight } from './term'
 import type { FileNode } from '../types'
 
 import { isMemory } from './icons'
@@ -295,8 +296,9 @@ function shade(bg: string, rgb: Rgb, light: boolean): string {
   return `#${rgb.map(c => Math.round(c * 0.86).toString(16).padStart(2, '0')).join('')}`
 }
 
-export function selectionOn(selection: string, bg: string, light: boolean): string {
-  const fallback = light ? 'ansi256(252)' : 'ansi256(238)'
+export function selectionOn(selection: string, bg: string, base: string): string {
+  const light = isLight(base)
+  const fallback = base === 'light-ansi' ? 'ansi256(248)' : base === 'light-daltonized' ? 'ansi256(251)' : light ? 'ansi256(252)' : 'ansi256(238)'
   const back = rgbOf(bg)
   if (!selection || selection === 'ansi256(0)') return back ? shade(bg, back, light) : fallback
   const sel = rgbOf(selection)

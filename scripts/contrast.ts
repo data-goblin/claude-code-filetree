@@ -109,18 +109,28 @@ for (const [name, bg] of Object.entries(LIGHT_BACKGROUNDS)) {
 }
 for (const [name, bg] of Object.entries(DARK_BACKGROUNDS)) {
   const desk = contrast(over(DESK.selection, bg), bg)
-  const tui = selectionOn('ansi256(0)', bg, false)
+  const tui = selectionOn('ansi256(0)', bg, 'dark')
   const term = contrast(tui, bg)
   const ok = (name === 'one dark' || desk >= 1.5) && term >= 1.3
   if (!ok) failed++
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(16)} desktop ${DESK.selection} ${desk.toFixed(2)}:1, terminal ${tui} ${term.toFixed(2)}:1`)
 }
 for (const [name, bg] of Object.entries(LIGHT_BACKGROUNDS)) {
-  const tui = selectionOn('ansi256(0)', bg, true)
+  const tui = selectionOn('ansi256(0)', bg, 'light')
   const term = contrast(tui, bg)
   const ok = term >= 1.3
   if (!ok) failed++
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(16)} terminal ${tui} ${term.toFixed(2)}:1`)
+}
+for (const [base, bg] of [['light', '#f5f5f5'], ['light-daltonized', '#ebebeb'], ['light-ansi', '#c5c8c6'], ['dark', '#262626']] as const) {
+  const selected = selectionOn('ansi256(0)', '', base)
+  const index = Number(/^ansi256\((\d+)\)$/.exec(selected)?.[1])
+  if (!(index >= 232 && index <= 255)) throw new Error(`${base}: expected a terminal grey, got ${selected}`)
+  const grey = 8 + (index - 232) * 10
+  const term = contrast(`#${grey.toString(16).padStart(2, '0').repeat(3)}`, bg)
+  const ok = term >= 1.3
+  if (!ok) failed++
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${base} terminal ${selected} on ${bg} ${term.toFixed(2)}:1`)
 }
 console.log('\njump chip text on its tint inside the search field')
 for (const [name, base] of Object.entries({ ...DARK_BACKGROUNDS, ...LIGHT_BACKGROUNDS })) {
