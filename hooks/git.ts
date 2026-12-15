@@ -44,6 +44,10 @@ export const LIGHT_TONES: Record<string, { bright: string[]; dim: string[]; soli
   red: { bright: ['#7f1d1d', '#6c1717', '#581010', '#450a0a'], dim: ['#5f2d34', '#542a31', '#49262d', '#3f232a'], solid: '#7f1d1d' },
 }
 
+export const THEME_TONES: Record<string, { bright: string[]; dim: string[]; solid: string }> = Object.fromEntries(
+  Object.entries({ orange: 'warning', green: 'success', teal: 'planMode', blue: 'suggestion', purple: 'merged', cyan: 'permission', red: 'error' }).map(([tone, key]) => [tone, { bright: [key, key, 'inactive', 'text'], dim: [key, key, 'inactive', 'inactive'], solid: key }]),
+)
+
 const GIT_VERBS: Record<string, Omit<GitAction, 'kind'>> = {
   commit: { verb: 'commit', running: 'committing', done: 'committed', tone: 'green', icon: ICON.commit },
   push: { verb: 'push', running: 'pushing', done: 'pushed', tone: 'teal', icon: ICON.push },
