@@ -1513,4 +1513,3 @@ declare module 'claude-code/shader' {
     passes: readonly Pass[]
   }): unknown
 }
-

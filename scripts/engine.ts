@@ -7,5 +7,5 @@ const split = engine.indexOf("declare module 'claude-code/testing'")
 if (split < 1) throw new Error('Missing testing declarations')
 
 writeFileSync('types/engine/claude-code/index.d.ts', engine.slice(0, split).trimEnd() + '\n')
-writeFileSync('types/engine/claude-code/modules.d.ts', engine.slice(split))
+writeFileSync('types/engine/claude-code/modules.d.ts', engine.slice(split).trimEnd() + '\n')
 writeFileSync('types/engine/claude-code-tools/index.d.ts', tools)
