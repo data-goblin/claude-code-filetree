@@ -147,7 +147,10 @@ function world(on: On, w: World, ran: Ran) {
     const root = Object.keys(w.copies ?? {}).find(dir => path === dir || path.startsWith(`${dir}/`))
     return root ? { vcs: 'git', root, mainRoot: w.copies?.[root] ?? null, branch: null, revision: null, defaultBranch: null, remote: null } : null
   })
-  on('vcs.list', () => Object.keys(w.copies ?? {}).map(path => ({ path, vcs: 'git' })))
+  on('vcs.list', (_$, e) => {
+    ran.push(['list-worktrees', norm(e.path).replace(/^[A-Za-z]:/, '')])
+    return Object.entries(w.copies ?? {}).filter(([, main]) => main).map(([path]) => ({ path, vcs: 'git' }))
+  })
   on('process.run', async (_$, e) => {
     const argv: string[] = [...e.argv]
     ran.push(argv)
@@ -4602,16 +4605,17 @@ test('Follow work uses the main checkout for linked edits, preserves nested Git 
   w.numstat = '7\t2\tsrc/x.ts\0'
   w.real = {}
   w.dirs[`${a}/.git`] = []
-  w.copies = { [a]: a, [wt]: null }
+  w.copies = { [a]: a, [wt]: a, [b]: null }
   const ran: Ran = []
   const { ui, root, edits, clock } = await workSession($, on, w, ran)
   expect(await texts(ui)).toContain('+7')
   await edits(wt)
-  expect(ran.some(r => r.includes('rev-parse'))).toBe(false)
+  expect(ran.filter(r => r.includes('--show-prefix') || r.includes('--git-common-dir'))).toEqual([])
   expect(ran.some(r => r[0] === 'cd')).toBe(false)
   expect(await root()).toBe(`${a}/src/x.ts`)
   await clock.advance(200_000)
   await edits(b)
+  expect(ran).toContainEqual(['list-worktrees', b])
   expect(ran.some(r => r.includes('--git-common-dir') && r[3] === b)).toBe(true)
   expect(ran).toContainEqual(['cd', b])
   await ui.unmount()
