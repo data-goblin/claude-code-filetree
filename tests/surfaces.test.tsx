@@ -54,6 +54,7 @@ type World = {
   listFails?: Record<string, number>
   tops?: Record<string, string>
   commons?: Record<string, string>
+  copies?: Record<string, string | null>
   oldGit?: boolean
   commonLines?: Record<string, string>
   real?: Record<string, string>
@@ -164,7 +165,16 @@ function world(on: On, w: World, ran: Ran) {
     const name = p.slice(p.lastIndexOf('/') + 1)
     const hit = dirOf(p) ? 'dir' : dirOf(parent)?.find(([n]) => n === name)?.[1]
     if (!hit) throw new Error(`ENOENT ${e.path}`)
-    return { value: { kind: hit, size: 1, mtimeMs: w.mtimes?.[p.replace(/^[A-Za-z]:/, '')] ?? (name === 'a.ts' ? 1_800_000_000_500 : 1_700_000_000_000), isLink: false, ...(e.resolve && w.real ? { realPath: p } : {}) } }
+    return { value: { kind: hit, size: 1, mtimeMs: w.mtimes?.[p.replace(/^[A-Za-z]:/, '')] ?? (name === 'a.ts' ? 1_800_000_000_500 : 1_700_000_000_000), isLink: false, ...(e.resolve && w.real ? { realPath: w.os === 'win32' ? p : key } : {}) } }
+  })
+  on('vcs.detect', (_$, e) => {
+    const path = norm(e.path).replace(/^[A-Za-z]:/, '')
+    const root = Object.keys(w.copies ?? {}).find(dir => path === dir || path.startsWith(`${dir}/`))
+    return root ? { vcs: 'git', root, mainRoot: w.copies?.[root] ?? null, branch: null, revision: null, defaultBranch: null, remote: null } : null
+  })
+  on('vcs.list', (_$, e) => {
+    ran.push(['list-worktrees', norm(e.path).replace(/^[A-Za-z]:/, '')])
+    return Object.entries(w.copies ?? {}).filter(([, main]) => main).map(([path]) => ({ path, vcs: 'git' }))
   })
   on('process.run', async (_$, e) => {
     const argv: string[] = [...e.argv]
@@ -4585,6 +4595,44 @@ const WORKTREE_WORLD = (a: string, wt: string, b: string): World => {
   w.commons = { [a]: `${a}/.git`, [wt]: `${a}/.git` }
   return w
 }
+
+test('a symlinked folder in a checkout uses its real prefix for Git status and line counts', { timeoutMs: 20_000 }, async ($, on) => {
+  const a = '/filetree-checkouts/a'
+  const w = WORK_WORLD(a, '/filetree-checkouts/b')
+  w.cwd = `${a}/alias`
+  w.real = { [w.cwd]: `${a}/src` }
+  w.dirs[w.cwd] = [['x.ts', 'file']]
+  w.copies = { [a]: a }
+  w.status = '## main\0 M src/x.ts\0'
+  w.numstat = '7\t2\tsrc/x.ts\0'
+  const { ui } = await workSession($, on, w, [])
+  expect(treeRows(await ui.drawn()).rows.find(row => row.id === `${w.cwd}/x.ts`)?.right.map(seg => seg.t).join('')).toContain('+7')
+  await ui.unmount()
+})
+
+test('Follow work uses the main checkout for linked edits, preserves nested Git paths and falls back outside the session repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/filetree-checkouts/a', wt = '/filetree-checkouts/a-feature', b = '/filetree-checkouts/b'
+  const w = WORKTREE_WORLD(a, wt, b)
+  w.cwd = `${a}/src`
+  w.status = '## main\0 M src/x.ts\0'
+  w.numstat = '7\t2\tsrc/x.ts\0'
+  w.real = {}
+  w.dirs[`${a}/.git`] = []
+  w.copies = { [a]: a, [wt]: a, [b]: null }
+  const ran: Ran = []
+  const { ui, root, edits, clock } = await workSession($, on, w, ran)
+  expect(treeRows(await ui.drawn()).rows.find(row => row.id === `${w.cwd}/x.ts`)?.right.map(seg => seg.t).join('')).toContain('+7')
+  await edits(wt)
+  expect(ran.filter(r => r.includes('--show-prefix') || r.includes('--git-common-dir'))).toEqual([])
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await clock.advance(200_000)
+  await edits(b)
+  expect(ran).toContainEqual(['list-worktrees', b])
+  expect(ran.some(r => r.includes('--git-common-dir') && r[3] === b)).toBe(true)
+  expect(ran).toContainEqual(['cd', b])
+  await ui.unmount()
+})
 
 test('Follow work: two edits in a linked worktree of the current repo never move Claude there', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'

@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { dirname, join, posix, isAbsolute, inside } from './tree'
-import { git } from './gitstate'
+import { git, gitCopy } from './gitstate'
 import { settings, machine, working, tree } from './state'
 import { canCd } from './jump'
 import { cwdOf, shortPath } from './util'
@@ -75,11 +75,28 @@ async function commonOf($: EngineInterface, dir: string, line: string): Promise<
   return posix((await $.fs.stat(path, { resolve: true }).catch(() => undefined))?.realPath ?? path)
 }
 
+async function nativeRepo($: EngineInterface, path: string): Promise<Repo | null> {
+  const copy = await gitCopy($, path)
+  if (!copy) return null
+  let main = copy.main
+  if (!main) {
+    const copies = await $.vcs.list({ path: copy.top })
+    const roots = copies.filter(c => c.vcs === 'git').map(c => posix(c.path))
+    if (!roots.includes(copy.top)) return null
+    main = roots[0] ?? null
+  }
+  if (!main || !isAbsolute(main)) return null
+  const dot = await $.fs.stat(join(main, '.git'), { resolve: true })
+  return dot.kind === 'dir' && dot.realPath ? { top: copy.top, common: posix(dot.realPath) } : null
+}
+
 export async function repoOf($: EngineInterface, path: string): Promise<Repo | null> {
   const now = await $.clock.now()
   const known = workRepos.get(path)
   if (known && now - known.at < REPO_TTL_MS) return known.found
   const found = (async () => {
+    const native = await nativeRepo($, path).catch(() => null)
+    if (native) return native
     for (const dir of [path, dirname(path)]) {
       try {
         const run = await git($, dir, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'], 3_000)
