@@ -11,7 +11,7 @@ import { allGuards, GUARD_TOOLS, guardIn, loadGuards, noteOutside, guardFor } fr
 import { emptyTree, inside, posix, relative, useDrives } from './tree'
 import { scrollShortcuts } from './keys'
 import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump, gotoMode } from './state'
-import { removeTemp, exists, shortPath, cwdOf, has, strings } from './util'
+import { removeTemp, osName, exists, shortPath, cwdOf, has, strings } from './util'
 import { get, patch, setActivities, activities } from './store'
 import { type FiletreeOptions, readConfig, isButtonKey, syncAgeTick } from './buttons'
 import { watchTree, sinceNow } from './listing'
@@ -43,7 +43,7 @@ export const register: Register = (on, options: FiletreeOptions) => {
     tree.cached ??= { ...emptyTree(''), ...(await $.state.get(TREE)).value }
     await $.command.register({ name: 'filetree', description: 'Show or hide the file tree; args: [path | open | keys] (no path = cwd unless Pinned root is set, open = never hide, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
     if (settings.palette.unknown.length) void $.ui.toast(`filetree palette: ignored ${settings.palette.unknown.join(' ')}; use key=#hex with fg, bg, accent, muted, urgent, selection, hover, jump, added, modified, renamed, add or del`)
-    const windows = (await $.env.get('OS')) === 'Windows_NT'
+    const windows = (await osName($)) === 'win32'
     useDrives(windows)
     machine.inTmux = !windows && Boolean(await $.env.get('TMUX'))
     machine.inHerdr = !windows && Boolean(await $.env.get('HERDR_ENV'))
