@@ -187,7 +187,7 @@ Turn on the git hooks once per clone. The pre-commit hook runs the fast checks i
 git config core.hooksPath .githooks
 ```
 
-The same checks run on macOS, Windows and Linux in CI on every push that touches the plugin.
+For plugin changes, CI runs the full suite on Linux. macOS and Windows repeat the path and platform checks. Put cases that depend on the host’s path handling in `tests/paths.test.ts`.
 
 `hooks/material.ts` is generated; never edit it by hand. `bun scripts/material.ts` downloads the pinned Material Icon Theme release from npm, checks its integrity, and writes the file and the theme's license again; to move to a newer release, change `VERSION` and `INTEGRITY` in the script first.
 
