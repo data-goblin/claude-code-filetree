@@ -52,6 +52,7 @@ type World = {
   listFails?: Record<string, number>
   tops?: Record<string, string>
   commons?: Record<string, string>
+  copies?: Record<string, string | null>
   oldGit?: boolean
   commonLines?: Record<string, string>
   real?: Record<string, string>
@@ -141,6 +142,12 @@ function world(on: On, w: World, ran: Ran) {
     if (!hit) throw new Error(`ENOENT ${e.path}`)
     return { value: { kind: hit, size: 1, mtimeMs: w.mtimes?.[p.replace(/^[A-Za-z]:/, '')] ?? (name === 'a.ts' ? 1_800_000_000_500 : 1_700_000_000_000), isLink: false, ...(e.resolve && w.real ? { realPath: p } : {}) } }
   })
+  on('vcs.detect', (_$, e) => {
+    const path = norm(e.path).replace(/^[A-Za-z]:/, '')
+    const root = Object.keys(w.copies ?? {}).find(dir => path === dir || path.startsWith(`${dir}/`))
+    return root ? { vcs: 'git', root, mainRoot: w.copies?.[root] ?? null, branch: null, revision: null, defaultBranch: null, remote: null } : null
+  })
+  on('vcs.list', () => Object.keys(w.copies ?? {}).map(path => ({ path, vcs: 'git' })))
   on('process.run', async (_$, e) => {
     const argv: string[] = [...e.argv]
     ran.push(argv)
@@ -4572,6 +4579,43 @@ const WORKTREE_WORLD = (a: string, wt: string, b: string): World => {
   w.commons = { [a]: `${a}/.git`, [wt]: `${a}/.git` }
   return w
 }
+
+test('a symlinked folder in a checkout uses its real prefix for Git status and line counts', { timeoutMs: 20_000 }, async ($, on) => {
+  const a = '/home/k/a'
+  const w = WORK_WORLD(a, '/home/k/b')
+  w.cwd = `${a}/alias`
+  w.real = { [w.cwd]: `${a}/src` }
+  w.dirs[w.cwd] = [['x.ts', 'file']]
+  w.copies = { [a]: a }
+  w.status = '## main\0 M src/x.ts\0'
+  w.numstat = '7\t2\tsrc/x.ts\0'
+  const { ui } = await workSession($, on, w, [])
+  expect(await texts(ui)).toContain('+7')
+  await ui.unmount()
+})
+
+test('Follow work uses the main checkout for linked edits, preserves nested Git paths and falls back outside the session repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
+  const w = WORKTREE_WORLD(a, wt, b)
+  w.cwd = `${a}/src`
+  w.status = '## main\0 M src/x.ts\0'
+  w.numstat = '7\t2\tsrc/x.ts\0'
+  w.real = {}
+  w.dirs[`${a}/.git`] = []
+  w.copies = { [a]: a, [wt]: null }
+  const ran: Ran = []
+  const { ui, root, edits, clock } = await workSession($, on, w, ran)
+  expect(await texts(ui)).toContain('+7')
+  await edits(wt)
+  expect(ran.some(r => r.includes('rev-parse'))).toBe(false)
+  expect(ran.some(r => r[0] === 'cd')).toBe(false)
+  expect(await root()).toBe(`${a}/src/x.ts`)
+  await clock.advance(200_000)
+  await edits(b)
+  expect(ran.some(r => r.includes('--git-common-dir') && r[3] === b)).toBe(true)
+  expect(ran).toContainEqual(['cd', b])
+  await ui.unmount()
+})
 
 test('Follow work: two edits in a linked worktree of the current repo never move Claude there', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
