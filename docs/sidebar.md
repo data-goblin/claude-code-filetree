@@ -8,7 +8,7 @@ flowchart TB
   E["/filetree open"] --> F[Show it, or bring it to the front]
 ```
 
-filetree is a Claude Code **mod** and needs **Claude Code 2.1.306+**.
+filetree is a Claude Code **mod** and needs **Claude Code 2.1.347+**.
 
 - It shows in the right sidebar. In the terminal it needs the fullscreen layout (`/tui fullscreen`) and a terminal at least 110 columns wide; the Desktop app docks it on its own
 - With the sidebar open the transcript no longer spans the terminal, so Claude Code redraws it cell by cell as it scrolls. A text-style emoji followed by the VS16 selector (`➡️`, `⚠️`, `✔️`) is two cells to Claude Code but one cell to terminals that ignore the selector, such as WezTerm and Alacritty by default, and that mismatch left stray letters in the transcript. In the terminal filetree drops the selector from Claude's replies, so these draw one cell wide in their text style; color emoji such as `❓` and `⭐` are unchanged

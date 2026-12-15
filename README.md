@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.306-D97757?logo=claude&logoColor=fff" alt="Claude Code 2.1.306 or newer">
+  <img src="https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.347-D97757?logo=claude&logoColor=fff" alt="Claude Code 2.1.347 or newer">
   <img src="https://img.shields.io/badge/version-0.14.0-blue" alt="Version">
   <img src="https://img.shields.io/badge/type-mod-6f42c1" alt="Claude Code mod">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
@@ -140,7 +140,7 @@ In the tree, `e` switches the right column between the age and the exact date an
 
 In the terminal the accent colors folders, the root, the cursor, search matches and the top-level boxes of the cells treemap. It is the terminal's bright blue with a dark Claude theme and its blue with a light one. `accent=#hex` in Palette sets another color for all of them.
 
-Transparent background needs Claude Code 2.1.311 or newer. On an older one the setting does nothing and filetree says so at session start. It clears the pane in the terminal; the Desktop app keeps painting `bg` from Palette.
+Transparent background clears the pane in the terminal. The Desktop app keeps painting `bg` from Palette.
 
 Follow work is described in [Claude activity](docs/activity.md).
 
@@ -151,7 +151,7 @@ Pinned root keeps the tree on one folder in every session, while `/cd` and Follo
 ## Requirements
 
 ```yaml
-required:  Claude Code 2.1.306 or newer, git
+required:  Claude Code 2.1.347 or newer, git
 optional:
   inotifywait:            live updates on Linux (inotify-tools)
   magick or ffmpeg:       images other than PNG, video frames

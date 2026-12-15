@@ -26,7 +26,6 @@ type Settings = {
   groupSetting: DiffGroups
   targetSetting: Target
   palette: Palette
-  transparentAsked: boolean
   paneGround: { backgroundColor?: 'transparent' }
   splitAt: 'bottom' | 'top'
   jumpMovesClaude: boolean
@@ -65,7 +64,6 @@ export const settings: Settings = {
   groupSetting: 'folder',
   targetSetting: 'auto',
   palette: parsePalette(''),
-  transparentAsked: false,
   paneGround: {},
   splitAt: 'bottom',
   jumpMovesClaude: true,
