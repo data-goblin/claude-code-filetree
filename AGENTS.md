@@ -34,6 +34,7 @@
 ## Tests
 
 - Run tests with `claude plugin test .`, never `bun test`: `claude-code/testing` only exists inside that harness, so bun fails to resolve it
+- CI runs the full suite on Linux. macOS and Windows skip only `tests/surfaces.test.tsx`. Put host-sensitive tests in `tests/paths.test.ts` or another test file so all three runners exercise them (#44, #121)
 - A PR keeps the version of the release branch it targets, set when that branch was cut, so one release never carries two bumps; `.githooks/pre-push` and the version-bump workflow refuse a branch that does not
 
 ## Branches

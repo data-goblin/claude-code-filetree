@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -57,6 +57,9 @@ try {
   writeFileSync(join(bin, 'tmux'), `#!/bin/sh
 if [ "$1" = display-message ]; then
   if [ "$3" = -t ]; then printf '/test/tmux $0 1\\n'; else printf '/test/tmux $0\\n'; fi
+elif [ "$1" = new-session ]; then
+  printf '%s\\0' "$@" > "$TMPDIR/session"
+  echo session-id
 else
   printf '%s\\0' "$@"
 fi
@@ -71,10 +74,19 @@ fi
   for (const code of [0, 7, 127]) assert.equal(run(QUICK_LOOK, [binary], { ...tmuxEnv, TEST_DELAY: code ? '0' : '1', TEST_EXIT: String(code) }).status, code)
   const target = join(dir, "A & B's $(touch nope).txt")
   const editor = join(editorDir, 'vim')
-  const launch = tmuxOpenCommand(`"${editor}" -c "set number"`, target)
-  const opened = spawnSync(launch.argv[0], launch.argv.slice(1), { encoding: 'utf8', env: tmuxEnv, timeout: 5000 })
-  assert.equal(opened.status, 0, opened.stderr)
-  assert.deepEqual(opened.stdout.split('\0').slice(0, -1), ['new-window', '-c', dir, '--', editor, '-c', 'set number', target])
+  for (const [where, action] of [
+    ['auto', ['new-window']], ['tab', ['new-window']],
+    ['pane right', ['split-window', '-h']], ['pane below', ['split-window', '-v']],
+    ['workspace', ['new-session', '-d', '-P', '-F', '#{session_id}']],
+  ] as const) {
+    const { argv } = tmuxOpenCommand(`"${editor}" -c "set number"`, target, 12, where)
+    const opened = spawnSync(argv[0], argv.slice(1), { encoding: 'utf8', env: tmuxEnv, timeout: 5000 })
+    assert.equal(opened.status, 0, opened.stderr)
+    const workspace = where === 'workspace'
+    const args = workspace ? readFileSync(join(temp, 'session'), 'utf8') : opened.stdout
+    assert.deepEqual(args.split('\0').slice(0, -1), [...action, '-c', dir, '--', editor, '-c', 'set number', '+12', target])
+    if (workspace) assert.deepEqual(opened.stdout.split('\0').slice(0, -1), ['switch-client', '-t', 'session-id'])
+  }
   writeFileSync(join(editorDir, 'nvim'), `#!/bin/sh
 case "$2" in */nvim.1.0) exec sleep 30 ;; esac
 if [ "$3" = --remote-expr ]; then printf '/test/tmux,1,0 %%1\\n'; fi
