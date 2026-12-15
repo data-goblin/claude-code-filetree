@@ -5,13 +5,13 @@ import { settings, machine, guarding, ui } from './state'
 import { get } from './store'
 import type { Theme } from '../types'
 import { DARK_TERMINAL_THEME, DEFAULT_THEME } from './tree'
-import { LIGHT_TONES, TONES } from './git'
+import { LIGHT_TONES, THEME_TONES, TONES } from './git'
 import { DESK_GIT_TEXT, ink, DESK_GIT, DESK, selectionOn, lighten, iconSvg, type IconName, toolSvg } from './svg'
 import { GIT_COLOR } from './icons'
 import { ADD_COLOR, DEL_COLOR } from './palette'
 import { loadGuards, allGuards } from './guard'
 import { faint, toHex } from './util'
-import { rgbOf, over } from './pixmap'
+import { isPale, rgbOf, over } from './pixmap'
 import type { ButtonProps } from './button'
 import { searchFlag } from './search'
 import { SPIN_MS } from './consts'
@@ -20,6 +20,7 @@ export type PaneEvent = RenderInputOf<'Pane', 'terminal'> | RenderInputOf<'Pane'
 
 const SHIMMER = Object.fromEntries(Object.entries(TONES).map(([k, v]) => [k, { bright: v.bright, dim: v.dim }]))
 const LIGHT_SHIMMER = Object.fromEntries(Object.entries(LIGHT_TONES).map(([k, v]) => [k, { bright: v.bright, dim: v.dim }]))
+const THEME_SHIMMER = Object.fromEntries(Object.entries(THEME_TONES).map(([k, v]) => [k, { bright: v.bright, dim: v.dim }]))
 export const DESK_ICON_COLS = 3
 const TOGGLES = ['cwd', 'hidden', 'size', 'split', 'autocollapse', 'shimmer']
 export const WORDS: Record<string, string> = { up: 'up', cwd: 'cwd', refresh: 'sync', hidden: 'dots', size: 'size', collapse: 'fold', autocollapse: 'auto', split: 'split', unselect: 'clear' }
@@ -34,9 +35,12 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
   const t = await get($)
   const terminal = e.surface === 'terminal' ? await terminalColors($) : undefined
   const base = terminal?.base ?? 'dark'
-  const light = isLight(base)
+  const clear = e.surface === 'terminal' && Boolean(settings.paneGround.backgroundColor)
+  const back = clear ? undefined : rgbOf(settings.palette.theme.bg ?? '')
+  const light = back ? isPale(back) : isLight(base)
+  const follows = base === 'unknown' && !back
   const theme: Theme = { ...(e.surface === 'terminal' && !light ? DARK_TERMINAL_THEME : DEFAULT_THEME), ...settings.palette.theme }
-  const tones = light ? LIGHT_TONES : TONES
+  const tones = follows ? THEME_TONES : light ? LIGHT_TONES : TONES
   const mutedText = theme.muted ? { color: theme.muted } : { dimColor: true }
   const gitColors = { ...(desk ? DESK_GIT_TEXT : GIT_COLOR), ...settings.palette.git }
   const addColor = settings.palette.add ?? ADD_COLOR
@@ -86,7 +90,7 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
     )
   }
   const selBg = selectionOn(theme.selection, theme.bg, base)
-  const rowColors = { activeBg: selBg, hoverBg: settings.palette.hover ?? (theme.selection.startsWith('#') ? faint(theme.selection) : ''), tones: light ? LIGHT_SHIMMER : SHIMMER }
+  const rowColors = { activeBg: selBg, hoverBg: settings.palette.hover ?? (theme.selection.startsWith('#') ? faint(theme.selection) : ''), tones: follows ? THEME_SHIMMER : light ? LIGHT_SHIMMER : SHIMMER }
   ui.nativeScroll = e.surface === 'desktop'
   const accentInk = ink(theme.accent, DESK.accent)
   const accentText = desk ? 'suggestion' : accentInk
@@ -94,9 +98,8 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
   const dc = (c: string | undefined) => (desk && c ? ink(c, c) : c)
   const tint = (c: string | undefined) => (c === '' ? { dimColor: true } : c === undefined ? {} : !desk ? { color: c } : c === theme.muted ? { dimColor: true } : c === theme.accent ? { color: 'suggestion' } : c === theme.urgent ? { color: 'error' } : { color: ink(c, c) })
   const bgRgb = rgbOf(theme.bg)
-  const clear = e.surface === 'terminal' && Boolean(settings.paneGround.backgroundColor)
   const ground = clear ? undefined : theme.bg || terminal?.ground
-  const searchBg = clear ? undefined : bgRgb ? toHex(over(bgRgb, rgbOf(theme.fg) ?? (light ? [0, 0, 0] : [255, 255, 255]), 0.07)) : light ? 'ansi256(254)' : 'ansi256(236)'
+  const searchBg = clear ? undefined : bgRgb ? toHex(over(bgRgb, rgbOf(theme.fg) ?? (light ? [0, 0, 0] : [255, 255, 255]), 0.07)) : follows ? 'userMessageBackground' : light ? 'ansi256(254)' : 'ansi256(236)'
   const glow = (color: string, id: string) => (ui.hovered === id ? lighten(color) : color)
   const flagOf = { case: 'searchCase', regex: 'searchRegex', content: 'searchContent' } as const
   const toggle = (id: keyof typeof flagOf, label: string, active: boolean, bad: boolean) => {

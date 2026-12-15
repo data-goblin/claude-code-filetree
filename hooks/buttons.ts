@@ -1,4 +1,4 @@
-import { isLight } from './term'
+import { isLight, themeBase, type ThemeBase } from './term'
 import { isAbsolute, join, posix } from './tree'
 import { has } from './util'
 import type { EngineInterface, PluginOptions, Timer } from 'claude-code'
@@ -139,17 +139,17 @@ export async function toggleTime($: EngineInterface): Promise<void> {
 
 async function terminalTheme($: EngineInterface, value: unknown): Promise<typeof machine.terminalTheme> {
   if (typeof value !== 'string') return 'dark'
-  if (!value.startsWith('custom:')) return value
+  if (!value.startsWith('custom:')) return themeBase(value, 'unknown')
   const name = value.slice('custom:'.length)
-  if (!name || /[\\/:\0]/.test(name) || name === '.' || name === '..') return 'dark'
+  if (!name || /[\\/:\0]/.test(name) || name === '.' || name === '..') return 'unknown'
   const dir = posix((await $.env.get('CLAUDE_CONFIG_DIR')) || (machine.home && join(machine.home, '.claude')))
-  if (!isAbsolute(dir)) return 'dark'
+  if (!isAbsolute(dir)) return 'unknown'
   const path = join(dir, `themes/${name}.json`)
   const current = machine.terminalTheme
   return { path, base: typeof current === 'object' && current.path === path ? current.base : 'dark' }
 }
 
-export async function terminalColors($: EngineInterface): Promise<{ base: string; ground?: string }> {
+export async function terminalColors($: EngineInterface): Promise<{ base: ThemeBase; ground?: string }> {
   const theme = machine.terminalTheme
   if (typeof theme === 'string') return { base: theme }
   try {
@@ -157,11 +157,9 @@ export async function terminalColors($: EngineInterface): Promise<{ base: string
     const stamp = `${mtimeMs}:${size}`
     if (stamp === theme.stamp) return theme
     const file: unknown = JSON.parse(await $.fs.read(theme.path))
-    if (has(file, 'base') && typeof file.base === 'string') {
-      theme.base = file.base
-      theme.stamp = stamp
-      return theme
-    }
+    theme.base = themeBase(has(file, 'base') ? file.base : undefined, 'dark')
+    theme.stamp = stamp
+    return theme
   } catch {}
   delete theme.stamp
   return { base: theme.base, ground: isLight(theme.base) ? 'ansi256(255)' : undefined }

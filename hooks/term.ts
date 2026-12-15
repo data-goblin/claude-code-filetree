@@ -31,7 +31,14 @@ function parseGhostty(text: string): TermColors {
   return out
 }
 
-export function isLight(base: string): boolean {
+const THEME_BASES = ['dark', 'light', 'dark-daltonized', 'light-daltonized', 'dark-ansi', 'light-ansi'] as const
+export type ThemeBase = (typeof THEME_BASES)[number] | 'unknown'
+
+export function themeBase(value: unknown, otherwise: ThemeBase): ThemeBase {
+  return THEME_BASES.find(b => b === value) ?? otherwise
+}
+
+export function isLight(base: ThemeBase): boolean {
   return base.startsWith('light')
 }
 
