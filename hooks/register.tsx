@@ -11,7 +11,7 @@ import { allGuards, GUARD_TOOLS, guardIn, loadGuards, noteOutside, guardFor } fr
 import { emptyTree, inside, posix, relative, useDrives } from './tree'
 import { scrollShortcuts } from './keys'
 import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump, gotoMode } from './state'
-import { osName, exists, shortPath, cwdOf, has, strings } from './util'
+import { removeTemp, osName, exists, shortPath, cwdOf, has, strings } from './util'
 import { get, patch, setActivities, activities } from './store'
 import { type FiletreeOptions, readConfig, isButtonKey, syncAgeTick } from './buttons'
 import { watchTree, sinceNow } from './listing'
@@ -126,7 +126,7 @@ export const register: Register = (on, options: FiletreeOptions) => {
       result = await next(e)
     } catch (err) {
       if (pending) await finishGit($, pending, failAll(pending))
-      if (since.mark) void $.process.run(['rm', '-f', since.mark], { timeoutMs: 3_000 }).catch(() => undefined)
+      if (since.mark) void removeTemp($, since.mark)
       throw err
     }
     if (pending && result.deny) {
@@ -134,7 +134,7 @@ export const register: Register = (on, options: FiletreeOptions) => {
       void setActivities($, cur => cur.filter(a => !ids.includes(a.id)))
     }
     if (result.deny || (result.isError && !shell)) {
-      if (since.mark) void $.process.run(['rm', '-f', since.mark], { timeoutMs: 3_000 }).catch(() => undefined)
+      if (since.mark) void removeTemp($, since.mark)
       return result
     }
     if (shell) {

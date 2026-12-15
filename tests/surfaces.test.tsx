@@ -36,6 +36,7 @@ type World = {
   abortDu?: string[]
   watch?: { after: number; change: () => string }
   links?: string[]
+  renameError?: string
   files?: Record<string, string>
   mtimes?: Record<string, number>
   patch?: string
@@ -108,9 +109,27 @@ function world(on: On, w: World, ran: Ran) {
     const file = norm(e.path).replace(/^[A-Za-z]:/, '')
     return { value: w.files?.[file] !== undefined || dirOf(file) !== undefined || dirOf(norm(e.path)) !== undefined }
   })
+  const local = (path: string) => norm(path).replace(/^[A-Za-z]:/, '')
   on('fs.write', (_$, e) => {
+    const path = local(e.path)
+    if (e.ifVersion === 0 && w.files?.[path] !== undefined) return { value: { isSet: false, version: 1 } }
     ran.push(['write', e.path])
-    w.files = { ...w.files, [norm(e.path).replace(/^[A-Za-z]:/, '')]: e.text }
+    w.files = { ...w.files, [path]: e.text }
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: 1 } }
+  })
+  on('fs.rename', (_$, e) => {
+    const from = local(e.from), to = local(e.to)
+    ran.push(['rename', from, to])
+    if (w.renameError) return { deny: w.renameError }
+    if (!w.files || w.files[from] === undefined) throw new Error('missing temporary file')
+    w.files[to] = w.files[from]
+    delete w.files[from]
+    return { value: undefined }
+  })
+  on('fs.remove', (_$, e) => {
+    const path = local(e.path)
+    ran.push(['remove', path])
+    if (w.files) delete w.files[path]
     return { value: undefined }
   })
   on('fs.list', async (_$, e) => {
@@ -182,19 +201,6 @@ function world(on: On, w: World, ran: Ran) {
       const delay = w.duDelays?.shift()
       if (delay) await clock.sleep(delay)
       return ok(w.du?.[argv.at(-1) ?? ''] ?? '')
-    }
-    if (argv[0] === 'mv' && w.files) {
-      const [from, to] = argv.slice(-2)
-      const text = w.files[from ?? '']
-      if (text !== undefined && to) {
-        w.files = { ...w.files, [to]: text }
-        delete w.files[from ?? '']
-      }
-      return ok('')
-    }
-    if (argv[0] === 'rm' && w.files) {
-      delete w.files[argv.at(-1) ?? '']
-      return ok('')
     }
     if (argv[0] === 'uname') return ok(w.os === 'darwin' ? 'Darwin\n' : 'Linux\n')
     if (argv[0] === 'sh') return ok('missing\n')
@@ -438,7 +444,7 @@ test('macOS Claude Code app: desktop pane draws, selects, opens with open', { ti
   expect(finds.length).toBeGreaterThan(0)
   expect(finds.every(f => f.includes('-newer') && !f.includes('-newermt'))).toBe(true)
   expect(ran.some(a => a[0] === 'touch' && a[1]?.startsWith('/var/folders/x/T/filetree-'))).toBe(true)
-  expect(ran.some(a => a[0] === 'rm')).toBe(true)
+  expect(ran).toContainEqual(['remove', ran.find(a => a[0] === 'touch')?.[1]])
   await ui.unmount()
 })
 
@@ -5790,13 +5796,24 @@ test('/filetree keys keeps existing bindings and other keys, keeps a tab indent,
     { context: 'Pane', bindings: { 'meta+h': 'abovePrompt:leave' } },
     { context: 'PaneField', bindings: { 'meta+h': 'abovePrompt:leave' } },
   ])
-  expect(ran.some(a => a[0] === 'mv' && a.at(-1) === KEYS_FILE)).toBe(true)
+  expect(ran.some(a => a[0] === 'rename' && a.at(-1) === KEYS_FILE)).toBe(true)
   const writes = ran.filter(a => a[0] === 'write').length
   const again = await $.command.run(keysRun)
   expect(JSON.stringify(again)).toContain('Already set')
   expect(asked.length).toBe(1)
   expect(ran.filter(a => a[0] === 'write').length).toBe(writes)
   expect(w.files?.[KEYS_FILE]).toBe(after)
+})
+
+test('/filetree keys leaves the original intact and removes the temporary file when replacement is refused', { timeoutMs: 20_000 }, async ($, on) => {
+  const text = '{"bindings":[]}'
+  const { w, clock, ran } = keysWorld(on, text, ['Add them'])
+  w.renameError = 'EXDEV'
+  await $.session.start({ cwd: '/home/k/proj', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  expect(JSON.stringify(await $.command.run(keysRun))).toContain('Did not write')
+  expect(ran).toContainEqual(['remove', ran.find(a => a[0] === 'rename')?.[1]])
+  expect(w.files).toEqual({ [KEYS_FILE]: text })
 })
 
 test('/filetree keys asks on a clash, Keep mine leaves the file byte-identical, and a Global alt+l counts as a clash', { timeoutMs: 20_000 }, async ($, on) => {

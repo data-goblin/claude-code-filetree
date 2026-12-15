@@ -1,5 +1,5 @@
 import type { EngineInterface } from 'claude-code'
-import { osName } from './util'
+import { removeTemp, osName } from './util'
 
 export type KeyWant = { readonly context: string; readonly key: string; readonly action: string; readonly shadows?: readonly string[] }
 
@@ -111,13 +111,15 @@ async function writeKeys($: EngineInterface, place: Place, text: string): Promis
     return undefined
   }
   const tmp = `${place.path}.filetree-${Date.now()}.tmp`
+  const claim = await $.fs.write(tmp, text, { ifVersion: 0 })
+  if (!claim.isSet) return 'another keybinding update is in progress'
   try {
-    await $.fs.write(tmp, text)
     await $.process.run(['chmod', '--reference', place.path, tmp]).catch(() => undefined)
-    const moved = await $.process.run(['mv', '-f', tmp, place.path])
-    return moved.exitCode === 0 ? undefined : `could not replace ${place.path}: ${moved.stderr.trim()}`
-  } finally {
-    await $.process.run(['rm', '-f', tmp]).catch(() => undefined)
+    await $.fs.rename(tmp, place.path)
+    return undefined
+  } catch (error) {
+    await removeTemp($, tmp)
+    throw error
   }
 }
 
