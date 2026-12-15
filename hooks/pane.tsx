@@ -29,20 +29,16 @@ export async function renderPane($: EngineInterface, e: PaneEvent): Promise<Rend
     const { Box: Empty } = $.ui.resolve(e)
     return <Empty />
   }
-  if (zjump.on) {
-    zjump.focused = Boolean(e.props.isFocused)
+  const field = zjump.on ? zjump : gotoMode
+  if (field.on) {
     if (e.props.isFocused) {
-      zjump.held = true
+      field.held = true
       jumpBlurCancel()
-    } else if (zjump.held && !ui.jumpBlur) ui.jumpBlur = $.clock.after(JUMP_BLUR_MS, () => {
+    } else if (field.held && !ui.jumpBlur) ui.jumpBlur = $.clock.after(JUMP_BLUR_MS, () => {
       ui.jumpBlur = null
-      if (zjump.on && zjump.held && !zjump.focused) jumpClose($)
+      if (field === zjump) jumpClose($)
+      else gotoClose($)
     })
-  }
-  if (gotoMode.on) {
-    gotoMode.focused = Boolean(e.props.isFocused)
-    if (e.props.isFocused) gotoMode.held = true
-    else if (gotoMode.held) $.clock.after(JUMP_BLUR_MS, () => (gotoMode.on && gotoMode.held && !gotoMode.focused ? gotoClose($) : undefined))
   }
   const v = await lookOf($, e)
   if (v.t.preview) return previewPane($, v)

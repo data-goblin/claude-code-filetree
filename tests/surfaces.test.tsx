@@ -4128,7 +4128,7 @@ test('desktop goto: the folder icon opens the path field over native rows with h
   await ui.unmount()
 })
 
-test('goto opens from z when ~/ is typed, stays open through a short focus blip, as the Desktop app reports while focus moves into the field, and closes once the pane stays unfocused without pulling focus back', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('goto opens from z when ~/ is typed, stays open through successive short focus blips (#109), as the Desktop app reports while focus moves into the field, and closes once the pane stays unfocused without pulling focus back', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, GOTO_WORLD(root), [])
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
@@ -4145,13 +4145,16 @@ test('goto opens from z when ~/ is typed, stays open through a short focus blip,
   await clock.settle()
   await blip.unmount()
   const back = await mount(true)
-  await clock.advance(1000)
+  await clock.advance(250)
   await clock.settle()
   expect(JSON.stringify(await back.drawn())).toContain('"key":"goto"')
   await back.unmount()
   const before = opens.length
   const blurred = await mount(false)
-  await clock.advance(600)
+  await clock.advance(100)
+  await clock.settle()
+  expect(JSON.stringify(await blurred.drawn())).toContain('"key":"goto"')
+  await clock.advance(300)
   await clock.settle()
   expect(JSON.stringify(await blurred.drawn())).not.toContain('"key":"goto"')
   expect(opens.slice(before).some(o => has(o, 'focus') && o.focus === true)).toBe(false)

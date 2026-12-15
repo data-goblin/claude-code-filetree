@@ -4,7 +4,7 @@ import { resolve } from './git'
 import { gotoMode, machine, zjump } from './state'
 import { get } from './store'
 import { focusPane, shortPath } from './util'
-import { jumpClose, jumpInput, jumpTo } from './jump'
+import { jumpBlurCancel, jumpClose, jumpInput, jumpTo } from './jump'
 
 export const GOTO_LIMIT = 50
 const GOTO_LINK_STATS = 100
@@ -66,9 +66,10 @@ async function gotoRefresh($: EngineInterface): Promise<void> {
 }
 
 export async function gotoOpen($: EngineInterface, typed?: string): Promise<void> {
+  jumpBlurCancel()
   if (zjump.on) jumpClose($)
   const shown = shortPath((await get($)).root)
-  Object.assign(gotoMode, { on: true, typed: typed ?? (shown.endsWith('/') ? shown : `${shown}/`), sel: -1, dir: '', names: [], listed: false, note: '', held: false, focused: false, miss: 0 })
+  Object.assign(gotoMode, { on: true, typed: typed ?? (shown.endsWith('/') ? shown : `${shown}/`), sel: -1, dir: '', names: [], listed: false, note: '', held: false, miss: 0 })
   void $.ui.invalidate('ui.render')
   void gotoRefresh($)
   $.clock.after(50, async () => focusPane($, (await get($)).root, gotoField()))
@@ -79,6 +80,7 @@ export async function jumpOrGoto($: EngineInterface, value: string): Promise<voi
 }
 
 export function gotoClose($: EngineInterface, refocus = false): void {
+  jumpBlurCancel()
   Object.assign(gotoMode, { on: false, typed: '', sel: -1, names: [], note: '' })
   gotoMode.seq += 1
   void $.ui.invalidate('ui.render')
