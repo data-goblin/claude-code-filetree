@@ -1,3 +1,5 @@
+export const QUICK_LOOK = 'nohup qlmanage -p "$1" </dev/null >/dev/null 2>&1 & p=$!; sleep 0.4; if kill -0 "$p" 2>/dev/null; then osascript -e \'tell application "System Events" to set frontmost of first process whose name is "qlmanage" to true\' >/dev/null 2>&1 || true; else wait "$p"; fi'
+
 export const LINUX_LAUNCH = 'setsid -f -w "$@" </dev/null >/dev/null 2>&1 & p=$!; sleep 1; kill -0 "$p" 2>/dev/null && exit 0; wait "$p"'
 
 export const LINUX_OPEN = [

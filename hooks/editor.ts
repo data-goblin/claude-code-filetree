@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { settings } from './state'
-import { isBinaryPath, openWithCommand, tmuxOpenCommand, LINUX_LAUNCH, openCommand, herdrOpenCommand, herdrPane, herdrError, tmuxCommand, herdrSplit } from './open'
+import { isBinaryPath, openWithCommand, tmuxOpenCommand, LINUX_LAUNCH, QUICK_LOOK, openCommand, herdrOpenCommand, herdrPane, herdrError, tmuxCommand, herdrSplit } from './open'
 import { showPreview } from './preview'
 import { osName, shortPath, messageOf } from './util'
 import { dirname } from './tree'
@@ -58,8 +58,8 @@ export async function openTerminal($: EngineInterface, dir: string): Promise<voi
 
 export async function quickLook($: EngineInterface, path: string): Promise<void> {
   try {
-    await $.process.run(['sh', '-c', '(nohup qlmanage -p "$1" >/dev/null 2>&1 &); sleep 0.4; osascript -e \'tell application "System Events" to set frontmost of first process whose name is "qlmanage" to true\' >/dev/null 2>&1 || true', 'sh', path], { timeoutMs: 10_000 })
-  } catch {
-    $.ui.toast(`could not preview ${path} with Quick Look`)
-  }
+    const result = await $.process.run(['sh', '-c', QUICK_LOOK, 'sh', path], { timeoutMs: 10_000 })
+    if (result.exitCode === 0) return
+  } catch {}
+  $.ui.toast(`could not preview ${path} with Quick Look`)
 }
