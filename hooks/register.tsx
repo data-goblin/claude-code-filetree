@@ -13,7 +13,7 @@ import { scrollShortcuts } from './keys'
 import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump, gotoMode } from './state'
 import { exists, shortPath, cwdOf, has, strings } from './util'
 import { get, patch, setActivities, activities } from './store'
-import { readConfig, isButtonKey, syncAgeTick } from './buttons'
+import { type FiletreeOptions, readConfig, isButtonKey, syncAgeTick } from './buttons'
 import { watchTree, sinceNow } from './listing'
 import { type Job, gitChanged, headOf, type Pending, startGit, finishGit, failAll, bashOutputOf, outcomes, proven, sync, settleBackground } from './gitstate'
 import { scheduleScan, touched, reveal } from './activity'
@@ -31,7 +31,7 @@ const GIT_POLL_MS = 2000
 
 let gitPoll: Timer | null = null
 
-export const register: Register = (on, options) => {
+export const register: Register = (on, options: FiletreeOptions) => {
   readOptions(options)
   on('session.start', async ($, e, next) => {
     settings.noDock = options?.start === 'off'
