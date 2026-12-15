@@ -1,6 +1,6 @@
 import type { FileTree, FileNode } from '../types'
 import { metrics } from './state'
-import { inside, dirname, type Row, visibleRows, collator } from './tree'
+import { inside, dirname, relative, type Row, visibleRows, collator } from './tree'
 import { counted } from './loc'
 import { isIgnored } from './listing'
 import type { EngineInterface } from 'claude-code'
@@ -54,7 +54,7 @@ function ghostScan(t: FileTree): FileNode[] {
     if (status !== 'D' || have.has(id) || isIgnored(t.root, id)) continue
     const parent = dirname(id)
     if (!loaded.has(parent) || !inside(t.root, id)) continue
-    const name = id.slice(parent.length + 1)
+    const name = relative(parent, id)
     out.push({ id, parent, name, kind: 'file', hidden: name.startsWith('.'), mtime: 0, size: 0, loaded: true })
   }
   return out

@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { get, patch, setActivities } from './store'
-import { parseGit, parseNumstat, join, rollCounts, rollUp, dirname, mapper } from './tree'
+import { parseGit, parseNumstat, join, rollCounts, rollUp, dirname, mapper, relative } from './tree'
 import { isIgnored, loadDirs, openDirs, type Since } from './listing'
 import { vcs, machine, tree, settings } from './state'
 import { resolve, type GitAction, chainOf } from './git'
@@ -49,7 +49,7 @@ async function readGit($: EngineInterface): Promise<void> {
     if (head.exitCode === 0) parseNumstat(head.stdout, root, t.prefix, diff)
     const files = { ...parsed.files }
     if (parsed.untrackedDirs.length) {
-      const others = await git($, root, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...parsed.untrackedDirs.map(d => d.slice(root.length + 1) || '.')])
+      const others = await git($, root, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...parsed.untrackedDirs.map(d => relative(root, d) || '.')])
       if (others.exitCode === 0) for (const rel of others.stdout.split('\0').filter(Boolean)) files[join(root, rel)] = 'new'
     }
     for (const path of Object.keys(diff)) if (files[path] === 'new' || isIgnored(root, path)) delete diff[path]
