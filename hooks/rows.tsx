@@ -35,7 +35,7 @@ const Rows: ClientModule<RowsProps, Local> = (props, surface) => {
   const ref = refs.get(surface) ?? {}
   refs.set(surface, ref)
   let visible = props.rows.length
-  const paused = ('isWindowFocused' in surface && surface.isWindowFocused === false) || ('isMotionReduced' in surface && surface.isMotionReduced === true)
+  const paused = !surface.isWindowFocused || surface.isMotionReduced
   const lit = !paused && props.rows.some(r => r.left.some(s => s.sh || s.spin) || r.right.some(s => s.sh || s.spin))
   if (lit && !ref.stop) {
     ref.stop = surface.every(TICK_MS, () => {

@@ -6,7 +6,7 @@ import Hit, { type HitProps } from '../hooks/hit'
 import HeaderButton, { type ButtonProps } from '../hooks/button'
 
 import { LINUX_LAUNCH, TMUX_OPEN, TMUX_WORKSPACE } from '../hooks/open'
-import { clearPane, readOptions } from '../hooks/options'
+import { readOptions } from '../hooks/options'
 import { paneArgs } from '../hooks/util'
 import { CLEAN, POLICY, POSTER } from '../hooks/peek'
 import { compileRegex, compileSpans, toEre } from '../hooks/regex'
@@ -2003,7 +2003,6 @@ test('transparent on: the pane opens with no ground and paints neither the palet
   const root = '/home/k/proj'
   const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['sub', 'dir']] }, status: '', numstat: '' }
   const clock = world(on, w, ran)
-  on('session.version', () => ({ value: { version: '2.1.311' } }))
   const before = opens.length
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
@@ -2017,37 +2016,11 @@ test('transparent on: the pane opens with no ground and paints neither the palet
   expect(shown).toContain('"activeBg":"#3d3f40"')
   expect(shown).not.toContain('"backgroundColor":"ansi256(236)"')
   expect(shown).toContain('#83a598')
-  expect(ran.some(a => a[0] === 'toast' && a[1]?.includes('2.1.311'))).toBe(false)
   await ui.unmount()
 })
 
-test('transparent on with a Claude Code that cannot clear the pane keeps the palette bg and says which version it needs', { timeoutMs: 20_000, options: { transparent: 'on', palette: 'bg=#1d2021 accent=#83a598' } }, async ($, on) => {
-  const ran: Ran = []
-  const root = '/home/k/proj'
-  const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['sub', 'dir']] }, status: '', numstat: '' }
-  const clock = world(on, w, ran)
-  on('session.version', () => ({ value: { version: '2.1.310' } }))
-  const before = opens.length
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  await $.command.run(fullscreen('open'))
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  const shown = await texts(ui)
-  const grounds = opens.slice(before).map(o => JSON.stringify(o).includes('"backgroundColor":"transparent"'))
-  expect(grounds.length > 0).toBe(true)
-  expect(grounds.every(g => g === false)).toBe(true)
-  expect(shown).toContain('"backgroundColor":"#1d2021"')
-  expect(shown).toContain('#83a598')
-  expect(ran.some(a => a[0] === 'toast' && a[1]?.includes('2.1.311'))).toBe(true)
-  await ui.unmount()
-})
-
-test('every pane open carries the cleared ground, whatever Claude Code runs the test', () => {
+test('every pane open respects the transparent background setting', () => {
   readOptions({ transparent: 'on' })
-  expect(paneArgs('/home/k/proj')).toEqual({ id: 'filetree', title: 'Files: proj' })
-  clearPane()
   expect(paneArgs('/home/k/proj')).toEqual({ id: 'filetree', backgroundColor: 'transparent', title: 'Files: proj' })
   expect(paneArgs('/home/k/proj', true)).toEqual({ id: 'filetree', backgroundColor: 'transparent', title: 'Files: proj', focus: true })
   readOptions({})
@@ -2058,7 +2031,6 @@ test('transparent on in the Desktop app: the palette bg is still painted, since 
   const ran: Ran = []
   const root = '/Users/k/proj'
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k', TMPDIR: '/var/folders/x/T/' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['sub', 'dir']] }, status: '', numstat: '' }, ran)
-  on('session.version', () => ({ value: { version: '2.1.311' } }))
   await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
@@ -4881,6 +4853,41 @@ async function rangeMount($: Engine, surface: 'terminal' | 'desktop') {
 const sentTo = async ($: Engine) => JSON.stringify(await $.prompt.submit({ text: 'look at these', wait: false, origin: { kind: 'composer' } }))
 
 for (const surface of ['terminal', 'desktop'] as const) {
+  test(`${surface}: refocusing during reduced motion keeps the selected name and background still until motion resumes`, { timeoutMs: 20_000 }, async ($, on) => {
+    const root = '/home/k/proj'
+    const clock = world(on, RANGE_WORLD(root), [])
+    await $.session.start({ cwd: root, surface, isInteractive: true })
+    await clock.settle()
+    const { click, ui, shaded } = await rangeMount($, surface)
+    const file = `${root}/b.txt`
+    await click(file)
+    for (const name of ['a', 'b', 'c', 'd']) await $.tool.call({ tool: 'Read', file_path: `${root}/${name}.txt` })
+    await clock.settle()
+    const selected = await shaded()
+    expect(selected.map(row => row.id)).toEqual([file])
+    const frame = () => ui.drawn({ in: surface === 'terminal' ? 'rows' : `lit:${file}` })
+    const before = await frame()
+    await ui.advance(270)
+    const paused = await frame()
+    expect(paused).not.toEqual(before)
+    const still = async () => {
+      expect(await frame()).toEqual(paused)
+      await ui.advance(450)
+      expect(await frame()).toEqual(paused)
+      expect(await shaded()).toEqual(selected)
+    }
+    await ui.setWindowFocused(false)
+    await still()
+    await ui.setMotionReduced(true)
+    await ui.setWindowFocused(true)
+    await still()
+    await ui.setMotionReduced(false)
+    await ui.advance(270)
+    expect(await frame()).not.toEqual(paused)
+    expect(await shaded()).toEqual(selected)
+    await ui.unmount()
+  })
+
   test(`a click selects one row, shift+click selects the range from the anchor in tree order, and every selected row gets the selection background, on the ${surface}`, { timeoutMs: 20_000 }, async ($, on) => {
     const root = '/home/k/proj'
     const ran: Ran = []
@@ -6655,23 +6662,6 @@ test('/filetree registers as immediate, so it toggles the tree while a turn runs
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   expect(registered.at(-1)).toMatchObject({ name: 'filetree', immediate: true })
-})
-
-test('transparent on reads the Claude Code version part by part: a newer patch, minor, major or dev build clears the pane, an older or unreadable one says which version it needs', { timeoutMs: 20_000, options: { transparent: 'on' } }, async ($, on) => {
-  const ran: Ran = []
-  const root = '/home/k/proj'
-  const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file']] }, status: '', numstat: '' }, ran)
-  let version = ''
-  on('session.version', () => ({ value: { version } }))
-  const refused = async (v: string) => {
-    version = v
-    const before = ran.filter(a => a[0] === 'toast' && a[1]?.includes('2.1.311')).length
-    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-    await clock.settle()
-    return ran.filter(a => a[0] === 'toast' && a[1]?.includes('2.1.311')).length > before
-  }
-  for (const v of ['2.1.311', '2.1.331', '2.2.0', '3.0.0', '2.1.311-dev.20260920.t101500.sha1a2b3c4']) expect([v, await refused(v)]).toEqual([v, false])
-  for (const v of ['2.1.310', '2.1.306', '2.0.999', '1.9.999', '', 'unknown']) expect([v, await refused(v)]).toEqual([v, true])
 })
 
 for (const [set, surface] of [['plain', 'terminal'], ['auto', 'desktop']] as const) {
