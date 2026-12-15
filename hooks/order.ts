@@ -46,6 +46,7 @@ export function ghostsOf(t: FileTree): FileNode[] {
 }
 
 function ghostScan(t: FileTree): FileNode[] {
+  if (!Object.values(t.git).includes('D')) return []
   const have = new Set(t.nodes.map(n => n.id))
   const loaded = new Set(t.nodes.filter(n => n.loaded).map(n => n.id))
   loaded.add(t.root)
@@ -64,8 +65,17 @@ export function isGhost(t: FileTree, id: string): boolean {
   return t.git[id] === 'D' && ghostsOf(t).some(n => n.id === id)
 }
 
+let plain: Pick<FileTree, 'nodes' | 'expanded' | 'root' | 'showHidden'> & { rows: Row[] } | undefined
+
 export function rowsOf(base: FileTree): Row[] {
   const ghosts = ghostsOf(base)
+  if (!ghosts.length && !base.sortCol && !base.query) {
+    const { nodes, expanded, root, showHidden } = base
+    if (plain && plain.nodes === nodes && plain.expanded === expanded && plain.root === root && plain.showHidden === showHidden) return plain.rows
+    plain = { nodes, expanded, root, showHidden, rows: visibleRows(base) }
+    return plain.rows
+  }
+  plain = undefined
   const t = ghosts.length ? { ...base, nodes: [...base.nodes, ...ghosts] } : base
   if (!t.sortCol) return visibleRows(t, ghosts.length ? (a, b) => collator.compare(a.name, b.name) : undefined)
   const sign = t.sortDir === 'asc' ? 1 : -1
