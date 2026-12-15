@@ -19,4 +19,7 @@ fi
 for want in '-protocol_whitelist file -f "$coder"' 'MAGICK_CONFIGURE_PATH="$d"' '<policy domain="coder" rights="none" pattern="*"/>'; do
   grep -qF -e "$want" hooks/peek.ts || flag "hooks/peek.ts: keep the picture decoders locked down ($want)"
 done
+for file in types/engine/*/*.d.ts; do
+  [ "$(wc -c < "$file")" -le 1048576 ] || flag "$file exceeds the plugin validator's 1 MiB limit"
+done
 exit "$fail"

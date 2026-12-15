@@ -3,7 +3,8 @@ import { dateFormat, clockSetting, ageStyle } from './tree'
 import { parsePalette } from './palette'
 import { diffGroups } from './diff'
 import { terminalTarget } from './open'
-import { type FiletreeOptions, readButtons } from './buttons'
+import type { FiletreeOptions } from '../types/options'
+import { readButtons } from './buttons'
 
 export function readOptions(options: FiletreeOptions): void {
   settings.glyphSetting = typeof options?.glyphs === 'string' ? options.glyphs : 'auto'

@@ -17,7 +17,7 @@
 ## Types and lint
 
 - `tsconfig.json` checks `hooks`, `tests` and `types` against the engine types vendored in `types/engine/`; the `lint` workflow runs `tsc` and oxlint on every change
-- When Claude Code updates, hot-reload the mod so the engine rewrites `.claude-plugin/types/`, copy `claude-code/index.d.ts` and `claude-code-tools/index.d.ts` from there over the same paths under `types/engine/`, and fix what `tsc -p tsconfig.json` reports. Never vendor `claude-code-mcp`: it lists the local session's MCP tools
+- When Claude Code updates, hot-reload the mod so the engine rewrites `.claude-plugin/types/`, run `bun scripts/engine.ts` to copy the engine and built-in tool declarations under `types/engine/` in files the plugin validator can read, and fix what `tsc -p tsconfig.json` reports. Never vendor `claude-code-mcp`: it lists the local session's MCP tools
 
 ## Merging
 
