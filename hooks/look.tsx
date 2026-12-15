@@ -1,3 +1,4 @@
+import { isLight } from './term'
 import { terminalColors } from './buttons'
 import type { RenderInputOf, EngineInterface } from 'claude-code'
 import { settings, machine, guarding, ui } from './state'
@@ -32,7 +33,8 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
   const Image = 'Image' in elements ? elements.Image : undefined
   const t = await get($)
   const terminal = e.surface === 'terminal' ? await terminalColors($) : undefined
-  const light = terminal?.light ?? false
+  const base = terminal?.base ?? 'dark'
+  const light = isLight(base)
   const theme: Theme = { ...(e.surface === 'terminal' && !light ? DARK_TERMINAL_THEME : DEFAULT_THEME), ...settings.palette.theme }
   const tones = light ? LIGHT_TONES : TONES
   const mutedText = theme.muted ? { color: theme.muted } : { dimColor: true }
@@ -83,7 +85,7 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
       </Box>
     )
   }
-  const selBg = selectionOn(theme.selection, theme.bg, light)
+  const selBg = selectionOn(theme.selection, theme.bg, base)
   const rowColors = { activeBg: selBg, hoverBg: settings.palette.hover ?? (theme.selection.startsWith('#') ? faint(theme.selection) : ''), tones: light ? LIGHT_SHIMMER : SHIMMER }
   ui.nativeScroll = e.surface === 'desktop'
   const accentInk = ink(theme.accent, DESK.accent)

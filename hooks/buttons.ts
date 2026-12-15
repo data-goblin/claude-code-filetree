@@ -1,3 +1,4 @@
+import { isLight } from './term'
 import { isAbsolute, join, posix } from './tree'
 import { has } from './util'
 import type { EngineInterface, PluginOptions, Timer } from 'claude-code'
@@ -135,37 +136,34 @@ export async function toggleTime($: EngineInterface): Promise<void> {
   await pressButton($, 'column', BUTTONS.column.read(await get($)) === 'age' ? 'date' : 'age')
 }
 
-function isLight(base: unknown): boolean {
-  return typeof base === 'string' && base.startsWith('light')
-}
-
 async function terminalTheme($: EngineInterface, value: unknown): Promise<typeof machine.terminalTheme> {
-  if (typeof value !== 'string' || !value.startsWith('custom:')) return isLight(value) ? 'light' : 'dark'
+  if (typeof value !== 'string') return 'dark'
+  if (!value.startsWith('custom:')) return value
   const name = value.slice('custom:'.length)
   if (!name || /[\\/:\0]/.test(name) || name === '.' || name === '..') return 'dark'
   const dir = posix((await $.env.get('CLAUDE_CONFIG_DIR')) || (machine.home && join(machine.home, '.claude')))
   if (!isAbsolute(dir)) return 'dark'
   const path = join(dir, `themes/${name}.json`)
   const current = machine.terminalTheme
-  return { path, light: typeof current === 'object' && current.path === path && current.light }
+  return { path, base: typeof current === 'object' && current.path === path ? current.base : 'dark' }
 }
 
-export async function terminalColors($: EngineInterface): Promise<{ light: boolean; ground?: string }> {
+export async function terminalColors($: EngineInterface): Promise<{ base: string; ground?: string }> {
   const theme = machine.terminalTheme
-  if (typeof theme === 'string') return { light: theme === 'light' }
+  if (typeof theme === 'string') return { base: theme }
   try {
     const { mtimeMs, size } = await $.fs.stat(theme.path)
     const stamp = `${mtimeMs}:${size}`
     if (stamp === theme.stamp) return theme
     const file: unknown = JSON.parse(await $.fs.read(theme.path))
     if (has(file, 'base') && typeof file.base === 'string') {
-      theme.light = isLight(file.base)
+      theme.base = file.base
       theme.stamp = stamp
       return theme
     }
   } catch {}
   delete theme.stamp
-  return { light: theme.light, ground: theme.light ? 'ansi256(255)' : undefined }
+  return { base: theme.base, ground: isLight(theme.base) ? 'ansi256(255)' : undefined }
 }
 
 export async function readConfig($: EngineInterface): Promise<void> {

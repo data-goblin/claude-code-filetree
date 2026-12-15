@@ -6830,21 +6830,21 @@ test('terminal colors follow the custom theme base, including edits under the sa
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  for (const [content, light, ground] of [
-    [undefined, false],
-    ['{', false],
-    ['{"base":"light"}', true],
-    ['{"base":"dark"}', false],
-    ['{"base":"light-daltonized"}', true],
-    ['{"base":"dark-daltonized"}', false],
-    ['{"base":"light-ansi"}', true],
-    ['{', true, 'ansi256(255)'],
-    ['{}', true, 'ansi256(255)'],
-    ['{"base":null}', true, 'ansi256(255)'],
-    [undefined, true, 'ansi256(255)'],
-    ['{"base":"light"}', true],
-    ['{"base":"dark-ansi"}', false],
-    [undefined, false],
+  for (const [content, selection, ground] of [
+    [undefined, 238],
+    ['{', 238],
+    ['{"base":"light"}', 252],
+    ['{"base":"dark"}', 238],
+    ['{"base":"light-daltonized"}', 251],
+    ['{"base":"dark-daltonized"}', 238],
+    ['{"base":"light-ansi"}', 248],
+    ['{', 248, 'ansi256(255)'],
+    ['{}', 248, 'ansi256(255)'],
+    ['{"base":null}', 248, 'ansi256(255)'],
+    [undefined, 248, 'ansi256(255)'],
+    ['{"base":"light"}', 252],
+    ['{"base":"dark-ansi"}', 238],
+    [undefined, 238],
   ] as const) {
     if (content === undefined) delete files[file]
     else files[file] = content
@@ -6854,8 +6854,8 @@ test('terminal colors follow the custom theme base, including edits under the sa
     const drawn = await pane.drawn()
     const box = propsOf(drawn)
     expect(has(box, 'backgroundColor') ? box.backgroundColor : undefined).toBe(ground)
-    expect(treeRows(drawn).activeBg).toBe(light ? 'ansi256(252)' : 'ansi256(238)')
-    expect(JSON.stringify(drawn)).toContain(`"backgroundColor":"ansi256(${light ? 254 : 236})"`)
+    expect(treeRows(drawn).activeBg).toBe(`ansi256(${selection})`)
+    expect(JSON.stringify(drawn)).toContain(`"backgroundColor":"ansi256(${selection === 238 ? 236 : 254})"`)
   }
   await pane.unmount()
 })

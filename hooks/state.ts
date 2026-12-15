@@ -96,7 +96,7 @@ export const settings: Settings = {
 }
 
 type Machine = {
-  terminalTheme: 'light' | 'dark' | { path: string; stamp?: string; light: boolean }
+  terminalTheme: string | { path: string; stamp?: string; base: string }
   noNerd: boolean
   inTmux: boolean
   inHerdr: boolean

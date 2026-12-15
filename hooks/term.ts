@@ -31,6 +31,10 @@ function parseGhostty(text: string): TermColors {
   return out
 }
 
+export function isLight(base: string): boolean {
+  return base.startsWith('light')
+}
+
 export function colorOf(color: string, term: TermColors, light: boolean): Rgb {
   const hex = rgbOf(color)
   if (hex) return hex
