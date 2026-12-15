@@ -140,7 +140,7 @@ function world(on: On, w: World, ran: Ran) {
     const name = p.slice(p.lastIndexOf('/') + 1)
     const hit = dirOf(p) ? 'dir' : dirOf(parent)?.find(([n]) => n === name)?.[1]
     if (!hit) throw new Error(`ENOENT ${e.path}`)
-    return { value: { kind: hit, size: 1, mtimeMs: w.mtimes?.[p.replace(/^[A-Za-z]:/, '')] ?? (name === 'a.ts' ? 1_800_000_000_500 : 1_700_000_000_000), isLink: false, ...(e.resolve && w.real ? { realPath: p } : {}) } }
+    return { value: { kind: hit, size: 1, mtimeMs: w.mtimes?.[p.replace(/^[A-Za-z]:/, '')] ?? (name === 'a.ts' ? 1_800_000_000_500 : 1_700_000_000_000), isLink: false, ...(e.resolve && w.real ? { realPath: w.os === 'win32' ? p : key } : {}) } }
   })
   on('vcs.detect', (_$, e) => {
     const path = norm(e.path).replace(/^[A-Za-z]:/, '')
@@ -4584,8 +4584,8 @@ const WORKTREE_WORLD = (a: string, wt: string, b: string): World => {
 }
 
 test('a symlinked folder in a checkout uses its real prefix for Git status and line counts', { timeoutMs: 20_000 }, async ($, on) => {
-  const a = '/home/k/a'
-  const w = WORK_WORLD(a, '/home/k/b')
+  const a = '/filetree-checkouts/a'
+  const w = WORK_WORLD(a, '/filetree-checkouts/b')
   w.cwd = `${a}/alias`
   w.real = { [w.cwd]: `${a}/src` }
   w.dirs[w.cwd] = [['x.ts', 'file']]
@@ -4593,12 +4593,12 @@ test('a symlinked folder in a checkout uses its real prefix for Git status and l
   w.status = '## main\0 M src/x.ts\0'
   w.numstat = '7\t2\tsrc/x.ts\0'
   const { ui } = await workSession($, on, w, [])
-  expect(await texts(ui)).toContain('+7')
+  expect(treeRows(await ui.drawn()).rows.find(row => row.id === `${w.cwd}/x.ts`)?.right.map(seg => seg.t).join('')).toContain('+7')
   await ui.unmount()
 })
 
 test('Follow work uses the main checkout for linked edits, preserves nested Git paths and falls back outside the session repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
+  const a = '/filetree-checkouts/a', wt = '/filetree-checkouts/a-feature', b = '/filetree-checkouts/b'
   const w = WORKTREE_WORLD(a, wt, b)
   w.cwd = `${a}/src`
   w.status = '## main\0 M src/x.ts\0'
@@ -4608,7 +4608,7 @@ test('Follow work uses the main checkout for linked edits, preserves nested Git 
   w.copies = { [a]: a, [wt]: a, [b]: null }
   const ran: Ran = []
   const { ui, root, edits, clock } = await workSession($, on, w, ran)
-  expect(await texts(ui)).toContain('+7')
+  expect(treeRows(await ui.drawn()).rows.find(row => row.id === `${w.cwd}/x.ts`)?.right.map(seg => seg.t).join('')).toContain('+7')
   await edits(wt)
   expect(ran.filter(r => r.includes('--show-prefix') || r.includes('--git-common-dir'))).toEqual([])
   expect(ran.some(r => r[0] === 'cd')).toBe(false)
