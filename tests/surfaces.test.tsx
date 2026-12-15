@@ -6823,7 +6823,7 @@ test('terminal colors follow the custom theme base, including edits under the sa
   const root = 'C:/work'
   const dir = '/My Settings/themes'
   const file = `${dir}/sample.json`
-  const files: Record<string, string> = { [file]: '{"base":"light"}' }
+  const files: Record<string, string> = {}
   const mtimes = { [file]: 1 }
   const clock = world(on, { os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\me', CLAUDE_CONFIG_DIR: 'C:\\My Settings\\' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['src', 'dir']], [dir]: [['sample.json', 'file']] }, files, mtimes }, [])
   on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: 'custom:sample', provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
@@ -6831,12 +6831,18 @@ test('terminal colors follow the custom theme base, including edits under the sa
   await clock.settle()
   const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
   for (const [content, light] of [
+    [undefined, false],
+    ['{', false],
     ['{"base":"light"}', true],
     ['{"base":"dark"}', false],
     ['{"base":"light-daltonized"}', true],
     ['{"base":"dark-daltonized"}', false],
     ['{"base":"light-ansi"}', true],
-    ['{', false],
+    ['{', true],
+    ['{}', true],
+    ['{"base":null}', true],
+    [undefined, true],
+    ['{"base":"light"}', true],
     ['{"base":"dark-ansi"}', false],
     [undefined, false],
   ] as const) {

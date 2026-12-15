@@ -144,7 +144,10 @@ async function terminalTheme($: EngineInterface, value: unknown): Promise<typeof
   const name = value.slice('custom:'.length)
   if (!name || /[\\/:\0]/.test(name) || name === '.' || name === '..') return 'dark'
   const dir = posix((await $.env.get('CLAUDE_CONFIG_DIR')) || (machine.home && join(machine.home, '.claude')))
-  return isAbsolute(dir) ? { path: join(dir, `themes/${name}.json`), light: false } : 'dark'
+  if (!isAbsolute(dir)) return 'dark'
+  const path = join(dir, `themes/${name}.json`)
+  const current = machine.terminalTheme
+  return { path, light: typeof current === 'object' && current.path === path && current.light }
 }
 
 export async function lightTerminal($: EngineInterface): Promise<boolean> {
@@ -155,14 +158,13 @@ export async function lightTerminal($: EngineInterface): Promise<boolean> {
     const stamp = `${mtimeMs}:${size}`
     if (stamp !== theme.stamp) {
       const file: unknown = JSON.parse(await $.fs.read(theme.path))
-      theme.light = has(file, 'base') && isLight(file.base)
+      if (has(file, 'base') && typeof file.base === 'string') theme.light = isLight(file.base)
       theme.stamp = stamp
     }
-    return theme.light
   } catch {
     delete theme.stamp
-    return false
   }
+  return theme.light
 }
 
 export async function readConfig($: EngineInterface): Promise<void> {
