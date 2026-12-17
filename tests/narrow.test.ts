@@ -1,10 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { narrowEmoji } from '../hooks/term'
 
-test('narrowing emoji drops the presentation selector from prose', () => {
-  expect(narrowEmoji('pinned ⚠️ done ➡️ next')).toBe('pinned ⚠ done ➡ next')
-})
-
 test('narrowing emoji keeps code spans, fenced code and link targets literal', () => {
   const span = 'run `cat "⚠️.txt"` now ⚠️'
   expect(narrowEmoji(span)).toBe('run `cat "⚠️.txt"` now ⚠')

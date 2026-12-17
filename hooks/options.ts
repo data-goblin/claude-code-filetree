@@ -3,21 +3,8 @@ import { dateFormat, clockSetting, ageStyle } from './tree'
 import { parsePalette } from './palette'
 import { diffGroups } from './diff'
 import { terminalTarget } from './open'
-import { type FiletreeOptions, readButtons } from './buttons'
-
-const CLEAR_PANE = [2, 1, 311] as const
-export const CLEAR_PANE_VERSION = CLEAR_PANE.join('.')
-
-export function canClearPane(version: string): boolean {
-  const parts = /^(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number)
-  if (!parts) return false
-  const i = CLEAR_PANE.findIndex((n, k) => parts[k] !== n)
-  return i < 0 || (parts[i] ?? 0) > (CLEAR_PANE[i] ?? 0)
-}
-
-export function clearPane(): void {
-  settings.paneGround = { backgroundColor: 'transparent' }
-}
+import type { FiletreeOptions } from '../types/options'
+import { readButtons } from './buttons'
 
 export function readOptions(options: FiletreeOptions): void {
   settings.glyphSetting = typeof options?.glyphs === 'string' ? options.glyphs : 'auto'
@@ -44,8 +31,7 @@ export function readOptions(options: FiletreeOptions): void {
   settings.binariesInDefaultApp = options?.binaries === 'default app'
   settings.editWithSetting = typeof options?.edit === 'string' ? options.edit.trim() : ''
   settings.palette = parsePalette(options?.palette)
-  settings.transparentAsked = options?.transparent === 'on'
-  settings.paneGround = {}
+  settings.paneGround = options?.transparent === 'on' ? { backgroundColor: 'transparent' } : {}
   settings.diffWithSetting = typeof options?.diff === 'string' ? options.diff.trim() : ''
   settings.groupSetting = diffGroups(options?.groups)
   settings.targetSetting = terminalTarget(options?.target)

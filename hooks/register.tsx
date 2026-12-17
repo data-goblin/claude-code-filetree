@@ -11,9 +11,10 @@ import { allGuards, GUARD_TOOLS, guardIn, loadGuards, noteOutside, guardFor } fr
 import { emptyTree, inside, posix, relative, useDrives } from './tree'
 import { scrollShortcuts } from './keys'
 import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump, gotoMode } from './state'
-import { exists, shortPath, cwdOf, has, strings } from './util'
+import { removeTemp, osName, exists, shortPath, cwdOf, has, strings } from './util'
 import { get, patch, setActivities, activities } from './store'
-import { type FiletreeOptions, readConfig, isButtonKey, syncAgeTick } from './buttons'
+import type { FiletreeOptions } from '../types/options'
+import { readConfig, isButtonKey, syncAgeTick } from './buttons'
 import { watchTree, sinceNow } from './listing'
 import { type Job, gitChanged, headOf, type Pending, startGit, finishGit, failAll, bashOutputOf, outcomes, proven, sync, settleBackground } from './gitstate'
 import { scheduleScan, touched, reveal } from './activity'
@@ -21,7 +22,7 @@ import { bootRoot, openTree, followCwd, settleRoot, applyStart } from './root'
 import { picks } from './select'
 import { grepOn } from './grep'
 import { scrollSplit, scrollPreview } from './preview'
-import { canClearPane, CLEAR_PANE_VERSION, clearPane, readOptions } from './options'
+import { readOptions } from './options'
 import { onMessage } from './messages'
 import { renderPane } from './pane'
 
@@ -42,13 +43,8 @@ export const register: Register = (on, options: FiletreeOptions) => {
     void loadGuards($)
     tree.cached ??= { ...emptyTree(''), ...(await $.state.get(TREE)).value }
     await $.command.register({ name: 'filetree', description: 'Show or hide the file tree; args: [path | open | keys] (no path = cwd unless Pinned root is set, open = never hide, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
-    if (settings.transparentAsked) {
-      const version = await $.session.version().then(v => v.version, () => '')
-      if (canClearPane(version)) clearPane()
-      else void $.ui.toast(`filetree: Transparent background needs Claude Code ${CLEAR_PANE_VERSION} or newer`)
-    }
     if (settings.palette.unknown.length) void $.ui.toast(`filetree palette: ignored ${settings.palette.unknown.join(' ')}; use key=#hex with fg, bg, accent, muted, urgent, selection, hover, jump, added, modified, renamed, add or del`)
-    const windows = (await $.env.get('OS')) === 'Windows_NT'
+    const windows = (await osName($)) === 'win32'
     useDrives(windows)
     machine.inTmux = !windows && Boolean(await $.env.get('TMUX'))
     machine.inHerdr = !windows && Boolean(await $.env.get('HERDR_ENV'))
@@ -131,7 +127,7 @@ export const register: Register = (on, options: FiletreeOptions) => {
       result = await next(e)
     } catch (err) {
       if (pending) await finishGit($, pending, failAll(pending))
-      if (since.mark) void $.process.run(['rm', '-f', since.mark], { timeoutMs: 3_000 }).catch(() => undefined)
+      if (since.mark) void removeTemp($, since.mark)
       throw err
     }
     if (pending && result.deny) {
@@ -139,7 +135,7 @@ export const register: Register = (on, options: FiletreeOptions) => {
       void setActivities($, cur => cur.filter(a => !ids.includes(a.id)))
     }
     if (result.deny || (result.isError && !shell)) {
-      if (since.mark) void $.process.run(['rm', '-f', since.mark], { timeoutMs: 3_000 }).catch(() => undefined)
+      if (since.mark) void removeTemp($, since.mark)
       return result
     }
     if (shell) {

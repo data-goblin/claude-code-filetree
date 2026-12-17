@@ -1,13 +1,13 @@
 import { isLight, themeBase, type ThemeBase } from './term'
 import { isAbsolute, join, posix } from './tree'
 import { has } from './util'
-import type { EngineInterface, PluginOptions, Timer } from 'claude-code'
+import type { EngineInterface, Timer } from 'claude-code'
 import type { FileTree } from '../types'
+import type { FiletreeOptions } from '../types/options'
 import { settings, machine, flashing } from './state'
 import { get, patch } from './store'
 import { armCollapse, autoCollapseOn } from './activity'
 
-export type FiletreeOptions = Partial<Pick<PluginOptions, keyof typeof import('../.claude-plugin/plugin.json').userConfig>>
 export type ButtonName = 'shimmer' | 'hidden' | 'column' | 'collapse'
 
 type Button = {

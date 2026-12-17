@@ -1,5 +1,5 @@
 import type { EngineInterface } from 'claude-code'
-import { osName, messageOf, stopStream } from './util'
+import { removeTemp, osName, messageOf, stopStream } from './util'
 import { pics } from './state'
 import { isAbsolute, dirname } from './tree'
 
@@ -190,7 +190,7 @@ async function makePicture($: EngineInterface, job: PictureJob): Promise<Picture
 function forget($: EngineInterface, path: string): void {
   const old = pics.pictures.get(path)
   pics.pictures.delete(path)
-  if (old?.picture.state === 'ready' && old.picture.file !== path) void $.process.run(['rm', '-f', '--', old.picture.file], { timeoutMs: 5_000 }).catch(() => undefined)
+  if (old?.picture.state === 'ready' && old.picture.file !== path) void removeTemp($, old.picture.file)
 }
 
 let shownPng: { file: string; generation: number; png: string } | null = null
@@ -242,7 +242,7 @@ async function convert($: EngineInterface, job: PictureJob): Promise<void> {
     const entry = pics.pictures.get(cur.key)
     if (entry?.sig === cur.sig && made.state === 'failed' && made.note === 'cancelled') pics.pictures.delete(cur.key)
     else if (entry?.sig === cur.sig) entry.picture = made
-    else if (made.state === 'ready' && made.file !== cur.path) void $.process.run(['rm', '-f', '--', made.file], { timeoutMs: 5_000 }).catch(() => undefined)
+    else if (made.state === 'ready' && made.file !== cur.path) void removeTemp($, made.file)
     void $.ui.invalidate('ui.render')
     cur = nextJob
     nextJob = null

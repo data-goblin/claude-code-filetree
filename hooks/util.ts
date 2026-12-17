@@ -9,6 +9,12 @@ let platform: Promise<'linux' | 'darwin' | 'win32'> | null = null
 
 export function osName($: EngineInterface): Promise<'linux' | 'darwin' | 'win32'> {
   platform ??= (async () => {
+    const info = await $.session.info().catch(() => undefined)
+    if (info && !info.isHosted && !info.isWorkspaceRemote) {
+      if (info.platform === 'windows') return 'win32'
+      if (info.platform === 'macos') return 'darwin'
+      if (info.platform === 'linux' || info.platform === 'wsl') return 'linux'
+    }
     if ((await $.env.get('OS')) === 'Windows_NT') return 'win32'
     try {
       return (await $.process.run(['uname', '-s'], { timeoutMs: 3_000 })).stdout.trim() === 'Darwin' ? 'darwin' : 'linux'
@@ -17,6 +23,10 @@ export function osName($: EngineInterface): Promise<'linux' | 'darwin' | 'win32'
     }
   })()
   return platform
+}
+
+export function removeTemp($: EngineInterface, path: string): Promise<void> {
+  return $.fs.remove(path).catch(() => undefined)
 }
 
 export async function cwdOf($: EngineInterface): Promise<string> {

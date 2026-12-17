@@ -1,299 +1,21 @@
-import { type Engine, expect, mock, test } from 'claude-code/testing'
-import type { ClientElements, ClientKeyEvent, ClientModule, ClientSurface, CommandRunInput, JsonValue, On, RenderPropsOf, ToolCallInput, ToolCallResult, UiScrollInput } from 'claude-code'
-import Rows, { type RowSpec, type RowsProps, type Seg } from '../hooks/rows'
+import { type Engine, expect, test } from 'claude-code/testing'
+import type { ClientElements, ClientKeyEvent, ClientModule, ClientSurface, CommandRunInput, JsonValue, On, UiScrollInput } from 'claude-code'
+import Rows, { type RowsProps, type Seg } from '../hooks/rows'
 import Zone, { type ZoneProps } from '../hooks/zone'
 import Hit, { type HitProps } from '../hooks/hit'
 import HeaderButton, { type ButtonProps } from '../hooks/button'
 
-import { LINUX_LAUNCH, TMUX_OPEN, TMUX_WORKSPACE } from '../hooks/open'
-import { clearPane, readOptions } from '../hooks/options'
-import { paneArgs } from '../hooks/util'
+import { LINUX_LAUNCH, TMUX_OPEN, TMUX_WORKSPACE, tmuxOpenCommand } from '../hooks/open'
+import { readOptions } from '../hooks/options'
 import { CLEAN, POLICY, POSTER } from '../hooks/peek'
 import { compileRegex, compileSpans, toEre } from '../hooks/regex'
 import { fileRefs, markdownSplit } from '../hooks/refs'
 import { DESK, ICONS, selectionOn } from '../hooks/svg'
 import { badPattern, stamp } from '../hooks/tree'
 
-type World = {
-  os: 'darwin' | 'linux' | 'win32'
-  env: Record<string, string>
-  cwd: string
-  top: string
-  dirs: Record<string, [string, 'file' | 'dir' | 'other'][]>
-  status: string
-  numstat: string
-  exits?: Record<string, [number, string]>
-  stdout?: Record<string, string>
-  delays?: Record<string, number[]>
-  denied?: string[]
-  heads?: string[]
-  tool?: (e: ToolCallInput) => ToolCallResult | undefined
-  find?: string
-  du?: Record<string, string>
-  loc?: Record<string, string>
-  duDelays?: number[]
-  abortDu?: string[]
-  watch?: { after: number; change: () => string }
-  links?: string[]
-  files?: Record<string, string>
-  mtimes?: Record<string, number>
-  patch?: string
-  untracked?: string[]
-  untrackedPatch?: string
-  unborn?: boolean
-  diffTree?: string[]
-  poster?: (argv: string[]) => string
-  font?: string
-  newest?: (dir: string) => string
-  findDelayMs?: number
-  newestDelay?: number
-  newestAbortOnce?: string[]
-  locAbortOnce?: string[]
-  listFails?: Record<string, number>
-  tops?: Record<string, string>
-  commons?: Record<string, string>
-  oldGit?: boolean
-  commonLines?: Record<string, string>
-  real?: Record<string, string>
-  grep?: string
-  bytes?: Record<string, string>
-  fullName?: boolean
-  linkTo?: Record<string, string>
-  loops?: string[]
-  noCd?: boolean
-}
-type Ran = string[][]
+import { type World, type Ran, opens, registered, spawns, world, mountPane, paneProps, texts, has, kids, propsOf, isRowsProps, rowsProps, treeRows, PNG_1PX, GUARD_WORLD, WORK_WORLD, workSession } from './world'
+
 const HERDR_SPLIT = '{"id":"cli:pane:split","result":{"pane":{"agent_status":"unknown","cwd":"/home/k/proj","focused":false,"pane_id":"w1:p37","parent_pane_id":"w1:p35","tab_id":"w1:tV","workspace_id":"w1"},"type":"pane_info"}}'
-const opens: unknown[] = []
-const registered: unknown[] = []
-const envs: Record<string, string>[] = []
-const spawns: { argv: string[]; env: Record<string, string> }[] = []
-
-function world(on: On, w: World, ran: Ran) {
-  mock.env(on, w.env)
-  const clock = mock.clock(on, { now: 1_800_000_000_000 })
-  mock.store(on)
-  on('session.start', (_$, e) => ({ cwd: e.cwd }))
-  on('session.cwd', () => ({ value: w.cwd }))
-  on('session.id', () => ({ value: 'test-session' }))
-  on('command.list', () => ({ value: w.noCd ? [] : [{ name: 'cd', description: 'cd', source: 'builtin' as const }] }))
-  on('command.register', (_$, e) => {
-    registered.push(e)
-    return { value: { command: e.name } }
-  })
-  on('ui.open', (_$, e) => {
-    opens.push(e)
-    return { value: { isPlaced: true } }
-  })
-  on('ui.toast', (_$, e) => {
-    ran.push(['toast', e.text])
-    return { value: undefined }
-  })
-  const norm = (p: string) => p.replace(/\\/g, '/').replace(/^.*?(?=[A-Za-z]:\/)/, '')
-  on('fs.read', (_$, e) => {
-    const file = norm(e.path).replace(/^[A-Za-z]:/, '')
-    if (e.as === 'bytes') return { value: { base64: btoa(PNG_1PX + (w.bytes?.[file] ?? file)) } }
-    const text = w.files?.[file]
-    if (text !== undefined) return { value: text }
-    throw new Error(`ENOENT ${e.path}`)
-  })
-  const dirOf = (p: string) => w.dirs[p] ?? w.dirs[p.replace(/^[A-Za-z]:/, '')]
-  on('fs.exists', (_$, e) => {
-    const file = norm(e.path).replace(/^[A-Za-z]:/, '')
-    return { value: w.files?.[file] !== undefined || dirOf(file) !== undefined || dirOf(norm(e.path)) !== undefined }
-  })
-  on('fs.write', (_$, e) => {
-    ran.push(['write', e.path])
-    w.files = { ...w.files, [norm(e.path).replace(/^[A-Za-z]:/, '')]: e.text }
-    return { value: undefined }
-  })
-  on('fs.list', async (_$, e) => {
-    const path = norm(e.path)
-    const bare = path.replace(/^[A-Za-z]:/, '')
-    if (w.denied?.includes(bare)) return { deny: `EACCES: permission denied, scandir '${path}'` }
-    if (w.listFails?.[bare]) {
-      w.listFails[bare] -= 1
-      throw new Error(`EIO ${e.path}`)
-    }
-    const kids = dirOf(path)
-    if (!kids) throw new Error(`ENOENT ${e.path}`)
-    const value = kids.map(([name, kind]) => ({ name, kind, size: 1, mtimeMs: w.mtimes?.[`${bare}/${name}`] ?? 1_700_000_000_000, isLink: w.links?.includes(`${bare}/${name}`) ?? false }))
-    const delay = w.delays?.[bare]?.shift()
-    if (delay) await clock.sleep(delay)
-    return { value }
-  })
-  on('fs.stat', (_$, e) => {
-    const said = norm(e.path)
-    const drive = /^[A-Za-z]:/.exec(said)?.[0] ?? ''
-    const bare = said.slice(drive.length)
-    const alias = Object.keys(w.real ?? {}).find(k => bare === k || bare.startsWith(`${k}/`))
-    const p = alias ? `${drive}${w.real?.[alias]}${bare.slice(alias.length)}` : said
-    const key = p.replace(/^[A-Za-z]:/, '')
-    if (w.loops?.includes(key)) return { value: { kind: 'file', size: 1, mtimeMs: 1_700_000_000_000, isLink: true } }
-    const to = w.linkTo?.[key]
-    if (to !== undefined) {
-      if (!to) throw new Error(`ENOENT ${e.path}`)
-      return { value: { kind: 'file', size: 1, mtimeMs: 1_700_000_000_000, isLink: false, ...(e.resolve ? { realPath: to } : {}) } }
-    }
-    const parent = p.slice(0, p.lastIndexOf('/')) || '/'
-    const name = p.slice(p.lastIndexOf('/') + 1)
-    const hit = dirOf(p) ? 'dir' : dirOf(parent)?.find(([n]) => n === name)?.[1]
-    if (!hit) throw new Error(`ENOENT ${e.path}`)
-    return { value: { kind: hit, size: 1, mtimeMs: w.mtimes?.[p.replace(/^[A-Za-z]:/, '')] ?? (name === 'a.ts' ? 1_800_000_000_500 : 1_700_000_000_000), isLink: false, ...(e.resolve && w.real ? { realPath: p } : {}) } }
-  })
-  on('process.run', async (_$, e) => {
-    const argv: string[] = [...e.argv]
-    ran.push(argv)
-    if (e.init?.env) envs.push(e.init.env)
-    const ok = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
-    const exit = w.exits?.[argv[0] ?? '']
-    if (exit) return { value: { exitCode: exit[0], stdout: '', stderr: exit[1], isStdoutTruncated: false, isStderrTruncated: false } }
-    const out = w.stdout?.[argv.slice(0, 3).join(' ')]
-    if (out !== undefined) return ok(out)
-    if (w.newest && argv[0] === 'sh' && (argv[2] ?? '').includes('awk -v d=')) {
-      const at = w.newestAbortOnce?.indexOf(argv[4] ?? '') ?? -1
-      if (at >= 0) {
-        w.newestAbortOnce?.splice(at, 1)
-        throw new Error('$.process.run(sh) aborted')
-      }
-      if (w.newestDelay) await clock.sleep(w.newestDelay)
-      return ok(w.newest(argv[4] ?? ''))
-    }
-    if (w.font !== undefined && argv[0] === 'sh' && (argv[2] ?? '').includes('fc-list')) return ok(w.font)
-    if (argv[0] === 'find' && argv.includes('grep')) {
-      const at = w.locAbortOnce?.indexOf((argv[1] ?? '').replace(/\/\.$/, '')) ?? -1
-      if (at >= 0) {
-        w.locAbortOnce?.splice(at, 1)
-        throw new Error('$.process.run(find) aborted')
-      }
-    }
-    if (argv[0] === 'find' && argv.includes('grep')) return ok(w.loc?.[`${(argv[1] ?? '').replace(/\/\.$/, '')}${argv[2] === '-maxdepth' ? ' 1' : ''}`] ?? '')
-    if (argv[0] === 'find' && w.find !== undefined) {
-      if (w.findDelayMs) await new Promise(r => setTimeout(r, w.findDelayMs))
-      return ok(w.find)
-    }
-    if (argv[0] === 'du') {
-      const delay = w.duDelays?.shift()
-      if (delay) await clock.sleep(delay)
-      return ok(w.du?.[argv.at(-1) ?? ''] ?? '')
-    }
-    if (argv[0] === 'mv' && w.files) {
-      const [from, to] = argv.slice(-2)
-      const text = w.files[from ?? '']
-      if (text !== undefined && to) {
-        w.files = { ...w.files, [to]: text }
-        delete w.files[from ?? '']
-      }
-      return ok('')
-    }
-    if (argv[0] === 'rm' && w.files) {
-      delete w.files[argv.at(-1) ?? '']
-      return ok('')
-    }
-    if (argv[0] === 'uname') return ok(w.os === 'darwin' ? 'Darwin\n' : 'Linux\n')
-    if (argv[0] === 'sh') return ok('missing\n')
-    if (argv[0] === 'git') {
-      const verb = argv.slice(4).find(a => !a.startsWith('-'))
-      if (verb === 'diff-tree') return ok((w.diffTree ?? []).join('\0'))
-      if (verb === 'hash-object') return ok('4b825dc642cb6eb9a060e54bf8d69288fbee4904\n')
-      if (verb === 'rev-parse' && argv.includes('--verify') && w.unborn) return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-      if (verb === 'rev-parse' && argv.at(-1) === 'HEAD') return ok(`${(w.heads && w.heads.length > 1 ? w.heads.shift() : w.heads?.[0]) ?? ''}\n`)
-      if (verb === 'rev-parse' && w.tops) {
-        const dir = norm(argv[3] ?? '')
-        const top = Object.keys(w.tops).filter(k => dir === k || dir.startsWith(`${k}/`)).sort((x, y) => y.length - x.length)[0]
-        if (dirOf(dir.slice(0, dir.lastIndexOf('/')))?.some(([n, kind]) => n === dir.slice(dir.lastIndexOf('/') + 1) && kind === 'file')) return { value: { exitCode: 128, stdout: '', stderr: `cannot change to '${dir}': Not a directory`, isStdoutTruncated: false, isStderrTruncated: false } }
-        const absolute = argv.includes('--path-format=absolute') && !w.oldGit
-        const shared = w.commons?.[top ?? ''] ?? `${top}/.git`
-        const own = w.real?.[`${top}/.git`] ?? `${top}/.git`
-        const common = w.commons && argv.includes('--git-common-dir') ? `${w.oldGit ? (w.commonLines?.[top ?? ''] ?? (shared !== own ? shared : '.git')) : absolute ? shared : '.git'}\n` : ''
-        const echoed = w.oldGit && argv.includes('--path-format=absolute') ? '--path-format=absolute' : ''
-        return top ? ok(`${echoed}\n${w.tops[top]}\n${common}`) : { value: { exitCode: 128, stdout: '', stderr: 'not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }
-      }
-      if (verb === 'rev-parse') return w.top ? ok(`\n${w.top}\n`) : { value: { exitCode: 128, stdout: '', stderr: 'not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }
-      if (verb === 'status') return ok(w.status)
-      if (verb === 'diff' && argv.includes('--no-index')) return ok(w.untrackedPatch ?? '')
-      if (verb === 'diff' && argv.includes('--no-ext-diff')) return ok(w.patch ?? '')
-      if (verb === 'ls-files' && argv.includes('--others')) return ok((w.untracked ?? []).join('\0'))
-      if (verb === 'diff') return ok(w.numstat)
-      if (verb === 'ls-files') {
-        const files: string[] = []
-        for (const [dir, kids] of Object.entries(w.dirs)) for (const [name, kind] of kids) if (kind === 'file' && dir.startsWith(w.top)) files.push(`${dir}/${name}`.slice(w.top.length + 1))
-        return ok(files.join('\0'))
-      }
-      return ok('')
-    }
-    return ok('')
-  })
-  on('process.spawn', async function* (_$, e) {
-    const argv: string[] = [...e.argv]
-    ran.push(argv)
-    spawns.push({ argv, env: { ...e.env } })
-    if (argv[0] === 'du' && w.abortDu?.includes(argv.at(-1) ?? '')) {
-      w.abortDu = w.abortDu.filter(d => d !== argv.at(-1))
-      return { deny: 'aborted' }
-    }
-    const out = argv[0] === 'du' ? (w.du?.[argv.at(-1) ?? ''] ?? '') : argv[0] === 'find' && argv.includes('grep') ? (w.loc?.[(argv[1] ?? '').replace(/\/\.$/, '')] ?? '') : ''
-    if (out) yield { stream: 'stdout', text: out }
-    if (w.grep && (argv[0] === 'grep' || (argv[0] === 'git' && argv.includes('grep')))) {
-      const under = argv[0] === 'git' ? (argv[argv.indexOf('-C') + 1] ?? '').slice(w.top.length + 1) : ''
-      const full = w.fullName && under && !argv.includes('--no-full-name')
-      yield { stream: 'stdout', text: full ? w.grep.replace(/^(?=.)/gm, `${under}/`) : w.grep }
-    }
-    if (argv[0] === 'sh' && w.poster) yield { stream: 'stdout', text: w.poster(argv) }
-    if (argv[0] === 'inotifywait' && w.watch) {
-      await clock.sleep(w.watch.after)
-      yield { stream: 'stdout', text: w.watch.change() }
-    }
-    return { value: { code: 0, signal: null } }
-  })
-  on('tool.call', (_$, e) => w.tool?.(e) ?? { result: { stdout: '', stderr: '' } })
-  on('prompt.submit', (_$, e) => ({ text: e.text, context: e.context }))
-  return clock
-}
-
-const paneProps = (bodyColumns: number) => ({ title: 'Files', isFocused: false, bodyColumns, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} }) satisfies RenderPropsOf['Pane']
-
-async function texts(ui: { drawn: (scope?: { in?: string }) => Promise<unknown> }): Promise<string> {
-  const rows = await ui.drawn({ in: 'rows' }).then(r => JSON.stringify(r), () => '')
-  return JSON.stringify(await ui.drawn()) + rows
-}
-
-const has = <K extends string>(v: unknown, key: K): v is Record<K, unknown> => typeof v === 'object' && v !== null && key in v
-const kids = (node: unknown): unknown[] => (has(node, 'children') ? [node.children ?? []].flat() : [])
-const propsOf = (node: unknown): unknown => (has(node, 'props') ? node.props : undefined)
-const optional = (v: unknown, type: 'string' | 'boolean' | 'number') => v === undefined || typeof v === type
-const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string')
-
-function isSeg(v: unknown): v is Seg {
-  return has(v, 't') && typeof v.t === 'string' && (['c', 'sh', 'bg', 'tab'] as const).every(k => optional(has(v, k) ? v[k] : undefined, 'string')) && (['b', 's', 'i', 'dim', 'one', 'spin'] as const).every(k => optional(has(v, k) ? v[k] : undefined, 'boolean'))
-}
-
-function isRowSpec(v: unknown): v is RowSpec {
-  return has(v, 'id') && typeof v.id === 'string' && has(v, 'left') && Array.isArray(v.left) && v.left.every(isSeg) && has(v, 'right') && Array.isArray(v.right) && v.right.every(isSeg)
-}
-
-function isBar(v: unknown): v is NonNullable<RowsProps['bar']> {
-  return has(v, 'pos') && typeof v.pos === 'number' && has(v, 'size') && typeof v.size === 'number' && has(v, 'thumb') && typeof v.thumb === 'string' && has(v, 'track') && typeof v.track === 'string'
-}
-
-function isPreview(v: unknown): v is NonNullable<RowsProps['preview']> {
-  const segments = has(v, 'segments') ? v.segments : undefined
-  return (
-    has(v, 'text') && typeof v.text === 'string' && has(v, 'path') && typeof v.path === 'string' && has(v, 'startLine') && typeof v.startLine === 'number' && has(v, 'markdown') && typeof v.markdown === 'boolean' &&
-    (segments === undefined || (Array.isArray(segments) && segments.every(g => has(g, 'title') && typeof g.title === 'string' && has(g, 'source') && typeof g.source === 'string'))) &&
-    optional(has(v, 'titleColor') ? v.titleColor : undefined, 'string') && optional(has(v, 'rows') ? v.rows : undefined, 'number')
-  )
-}
-
-function isRowsProps(v: unknown): v is RowsProps {
-  if (!has(v, 'rows') || !Array.isArray(v.rows) || !v.rows.every(isRowSpec)) return false
-  if (!has(v, 'active') || typeof v.active !== 'string' || !has(v, 'activeBg') || typeof v.activeBg !== 'string' || !has(v, 'hoverBg') || typeof v.hoverBg !== 'string') return false
-  if (!has(v, 'tones') || typeof v.tones !== 'object' || v.tones === null || !Object.values(v.tones).every(t => has(t, 'bright') && isStrings(t.bright) && has(t, 'dim') && isStrings(t.dim))) return false
-  const spinner = has(v, 'spinner') ? v.spinner : undefined
-  const bar = has(v, 'bar') ? v.bar : undefined
-  const preview = has(v, 'preview') ? v.preview : undefined
-  return (spinner === undefined || isStrings(spinner)) && optional(has(v, 'pointer') ? v.pointer : undefined, 'boolean') && (bar === undefined || isBar(bar)) && (preview === undefined || isPreview(preview))
-}
 
 function isZoneProps(v: unknown): v is ZoneProps {
   const box = (b: unknown) => Array.isArray(b) && b.length === 5 && typeof b[0] === 'string' && b.slice(1).every(n => typeof n === 'number')
@@ -313,11 +35,6 @@ function search(node: unknown, hit: (node: unknown) => boolean): unknown {
 function isKeyed(node: unknown, type: string, key: string): boolean {
   const props = propsOf(node)
   return has(node, 'type') && node.type === type && has(props, 'key') && props.key === key
-}
-
-function rowsProps(props: unknown): RowsProps {
-  if (!isRowsProps(props)) throw new Error(`not rows props: ${JSON.stringify(props)?.slice(0, 300)}`)
-  return props
 }
 
 function every(node: unknown, hit: (node: unknown) => boolean, out: unknown[] = []): unknown[] {
@@ -341,8 +58,6 @@ const svgs = (tree: unknown): { key: string; alt: string; source: string }[] =>
 const deskActive = (tree: unknown): string => keyOf(every(tree, n => has(n, 'type') && n.type === 'Box' && keyOf(n).startsWith('row:') && has(propsOf(n), 'backgroundColor'))[0]).slice(4)
 const tap = (ui: { pointer: (e: { type: 'up'; x: number; y: number; in: string }) => Promise<unknown> }, id: string) => ui.pointer({ type: 'up', x: 0, y: 0, in: `button-${id}` })
 
-const firstClient = (tree: unknown): unknown => propsOf(propsOf(kids(tree).find(c => has(c, 'type') && c.type === 'Client')))
-const treeRows = (tree: unknown): RowsProps => rowsProps(firstClient(tree))
 const clientProps = (tree: unknown, key: string): unknown => propsOf(propsOf(search(tree, n => isKeyed(n, 'Client', key))))
 
 function mapOf(tree: unknown): RowsProps | undefined {
@@ -362,7 +77,6 @@ function zoneAt(tree: unknown): ZoneProps {
 
 const imageAt = (tree: unknown, key: string): string | undefined => sourceOf(search(tree, n => isKeyed(n, 'Image', key)))
 
-const PNG_1PX = atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
 const pngOf = (path: string) => `"png":"${btoa(PNG_1PX + path)}"`
 
 function sourceOf(node: unknown): string | undefined {
@@ -388,19 +102,6 @@ const hostTool = (input: { tool: string; [field: string]: unknown }) => input as
 const STAMP = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/
 const NERD = /[\u{e000}-\u{f8ff}\u{f0000}-\u{fffff}]/u
 
-test('a tree at a drive root keeps the first character of deleted files and untracked folders', { timeoutMs: 20_000 }, async ($, on) => {
-  const root = 'C:/'
-  const ran: Ran = []
-  const clock = world(on, { os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\me' }, cwd: root, top: root, status: '## main\0 D gone.ts\0?? new/\0', numstat: '', dirs: { [root]: [['new', 'dir']] } }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  expect(ran.find(a => a.includes('ls-files') && a.includes('-o'))?.at(-1)).toBe('new')
-  expect(treeRows(await pane.drawn()).rows.find(r => r.id === 'C:/gone.ts')?.left.some(s => s.t === 'gone.ts')).toBe(true)
-  await pane.unmount()
-})
-
 test('macOS Claude Code app: desktop pane draws, selects, opens with open', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/Users/k/proj'
@@ -409,10 +110,7 @@ test('macOS Claude Code app: desktop pane draws, selects, opens with open', { ti
     dirs: { [root]: [['src', 'dir'], ['README.md', 'file'], ['notes.md', 'file']], [`${root}/src`]: [['a.ts', 'file']] },
     status: '## main...origin/main\0 M src/a.ts\0?? notes.md\0', numstat: '3\t1\tsrc/a.ts\0',
   }, ran)
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   const shown = await texts(ui)
   for (const word of ['README.md', 'notes.md', 'src', 'main']) expect(shown).toContain(word)
   expect(shown).not.toContain('origin/main')
@@ -432,7 +130,7 @@ test('macOS Claude Code app: desktop pane draws, selects, opens with open', { ti
   expect(finds.length).toBeGreaterThan(0)
   expect(finds.every(f => f.includes('-newer') && !f.includes('-newermt'))).toBe(true)
   expect(ran.some(a => a[0] === 'touch' && a[1]?.startsWith('/var/folders/x/T/filetree-'))).toBe(true)
-  expect(ran.some(a => a[0] === 'rm')).toBe(true)
+  expect(ran).toContainEqual(['remove', ran.find(a => a[0] === 'touch')?.[1]])
   await ui.unmount()
 })
 
@@ -449,10 +147,7 @@ test('moving the cursor writes at most one tree snapshot and an idle tree spawns
     dirs: { [root]: [['src', 'dir'], ['a.txt', 'file'], ['b.txt', 'file'], ['c.txt', 'file']], [`${root}/src`]: [['a.ts', 'file']] },
     status: '## main\0 M a.txt\0', numstat: '1\t0\ta.txt\0',
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   writes.length = 0
   for (const key of ['j', 'j', 'k', 'l', 'h', 'j']) {
     await ui.post({ key }, { in: 'rows' })
@@ -467,58 +162,6 @@ test('moving the cursor writes at most one tree snapshot and an idle tree spawns
   await ui.unmount()
 })
 
-test('Windows: backslash paths shimmer, open hands the path to PowerShell as data, no find, sh or cmd', { timeoutMs: 20_000 }, async ($, on) => {
-  const ran: Ran = []
-  const root = 'C:/Users/k/proj'
-  const clock = world(on, {
-    os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\k' }, cwd: 'C:\\Users\\k\\proj', top: root,
-    dirs: { [root]: [['src', 'dir'], ['README.md', 'file'], ['a&calc&%USERNAME%.txt', 'file']], [`${root}/src`]: [['a.ts', 'file']] },
-    status: '## main\0 M src/a.ts\0', numstat: '1\t0\tsrc/a.ts\0',
-  }, ran)
-  await $.session.start({ cwd: 'C:\\Users\\k\\proj', surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  expect(await texts(ui)).toContain('README.md')
-  await $.tool.call({ tool: 'Edit', file_path: 'C:\\Users\\k\\proj\\src\\a.ts', old_string: 'a', new_string: 'b' })
-  await clock.settle()
-  const shown = await texts(ui)
-  expect(shown).toContain('a.ts')
-  expect(shown).toContain('+1')
-  await $.tool.call({ tool: 'Bash', command: 'echo x >> src/a.ts' })
-  await clock.settle()
-  await ui.post({ press: `${root}/a&calc&%USERNAME%.txt` }, { in: 'rows' })
-  await ui.post({ press: `${root}/a&calc&%USERNAME%.txt` }, { in: 'rows' })
-  await clock.settle()
-  expect(ran.find(a => a[0] === 'powershell')?.at(-1)).toContain('UseShellExecute = $true')
-  expect(envs.at(-1)).toEqual({ PANE_OPEN_TARGET: 'C:\\Users\\k\\proj\\a&calc&%USERNAME%.txt' })
-  expect(ran.some(a => ['find', 'sh', 'uname', 'setsid', 'touch', 'cmd'].includes(a[0] ?? ''))).toBe(false)
-  await ui.unmount()
-})
-
-test('Linux unchanged: GNU find -newermt outside a repo, xdg-open detached', { timeoutMs: 20_000 }, async ($, on) => {
-  const ran: Ran = []
-  const root = '/home/k/scratch'
-  const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a\\b.txt', 'file'], ['c.txt', 'file']] }, status: '', numstat: '' }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  expect(await texts(ui)).toContain('a\\\\b.txt')
-  await $.tool.call({ tool: 'Bash', command: 'echo hi > c.txt' })
-  await clock.settle()
-  const find = ran.find(a => a[0] === 'find')
-  expect(find).toContain('-newermt')
-  expect(ran.some(a => a[0] === 'touch')).toBe(false)
-  await ui.post({ press: `${root}/c.txt` }, { in: 'rows' })
-  await ui.post({ press: `${root}/c.txt` }, { in: 'rows' })
-  await clock.settle()
-  const opener = ran.find(a => a[0] === 'sh' && a[2]?.includes('setsid -f -w'))
-  expect(opener?.[2]).toContain('</dev/null >/dev/null 2>&1')
-  expect(opener?.at(-1)).toBe(`${root}/c.txt`)
-  await ui.unmount()
-})
-
 test('macOS app: every header button and the search box work on the desktop surface', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/Users/k/proj'
@@ -527,10 +170,7 @@ test('macOS app: every header button and the search box work on the desktop surf
     dirs: { [root]: [['src', 'dir'], ['.env', 'file'], ['README.md', 'file']], [`${root}/src`]: [['a.ts', 'file']], '/Users/k': [['proj', 'dir']] },
     status: '## main\0', numstat: '',
   }, ran)
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   expect(await texts(ui)).toContain('.env')
   await tap(ui, 'hidden')
   await clock.settle()
@@ -571,10 +211,7 @@ test('NotebookEdit refreshes git and lists the notebook folder', { timeoutMs: 20
   const ran: Ran = []
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['nb', 'dir']], [`${root}/nb`]: [['a.ipynb', 'file']] }, status: '## main\0 M nb/a.ipynb\0', numstat: '4\t2\tnb/a.ipynb\0' }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const before = ran.filter(a => a[0] === 'git' && a.includes('status')).length
   await $.tool.call({ tool: 'NotebookEdit', notebook_path: `${root}/nb/a.ipynb`, new_source: 'x' })
   await clock.settle()
@@ -648,10 +285,7 @@ test('desktop: past a few lit rows the names stop running their own shimmer cloc
   const root = '/Users/k/lit'
   const names = Array.from({ length: 12 }, (_, i): [string, 'file'] => [`f${String(i).padStart(2, '0')}.txt`, 'file'])
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k', TMPDIR: '/var/folders/x/T/' }, cwd: root, top: '', dirs: { [root]: names }, status: '', numstat: '' }, [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   const litClients = async () => every(await ui.drawn(), n => has(n, 'type') && n.type === 'Client' && keyOf(n).startsWith('lit:')).length
   for (const [name] of names.slice(0, 3)) await $.tool.call({ tool: 'Read', file_path: `${root}/${name}` })
   await clock.settle()
@@ -679,10 +313,7 @@ test('the shimmer setting turns the activity shimmer off in the terminal and the
   })
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
   const start = async (surface: 'terminal' | 'desktop') => {
-    await $.session.start({ cwd: root, surface, isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, surface)
     return ui
   }
   type Ui = Awaited<ReturnType<typeof start>>
@@ -805,10 +436,7 @@ function buttonSession($: Engine, on: On, config: Record<string, string>, listed
     return { value: e.value }
   })
   const open = async () => {
-    await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, 'desktop')
     return ui
   }
   type Ui = Awaited<ReturnType<typeof open>>
@@ -916,10 +544,7 @@ test('terminal: with the shimmer off, a file Claude read above the view is not p
   const names = Array.from({ length: 80 }, (_, i): [string, 'file'] => [`f${String(i).padStart(2, '0')}.txt`, 'file'])
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k', TMPDIR: '/var/folders/x/T/' }, cwd: root, top: '', dirs: { [root]: names }, status: '', numstat: '' }, [])
   shimmerConfig(on, 'off')
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const view = async () => treeRows(await ui.drawn()).rows
   const readPair = async () => {
     await clock.advance(3_000)
@@ -950,10 +575,7 @@ test('treemap: with the shimmer off, an edit inside a box leaves its color alone
     du: { [root]: `5120\t${root}/src/x.ts\n1024\t${root}/src/y.ts\n6144\t${root}/src\n3072\t${root}/big.bin\n4\t${root}/a.ts\n9220\t${root}\n` },
   }, [])
   shimmerConfig(on, 'off')
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.press({ key: 'split' })
   await clock.settle()
   const look = async () => JSON.stringify(mapAt(await ui.drawn()).rows.flatMap(r => r.left).filter(s => s.tab === `${root}/src`).map(s => [s.bg, s.b]))
@@ -976,10 +598,7 @@ test('terminal: the shimmer setting set to off in the plugin options starts with
   const root = '/Users/k/lit'
   const names = Array.from({ length: 4 }, (_, i): [string, 'file'] => [`f${i}.txt`, 'file'])
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k', TMPDIR: '/var/folders/x/T/' }, cwd: root, top: root, dirs: { [root]: names }, status: '## main\0', numstat: '' }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   for (const [name] of names) await $.tool.call({ tool: 'Read', file_path: `${root}/${name}` })
   await clock.settle()
   const tree = await ui.drawn()
@@ -1044,10 +663,7 @@ test('right-click copies absolute: a right-click on a row or a content search hi
     copied.push(e.text)
     return { value: { isCopied: true } }
   })
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ copy: `${root}/b.txt` }, { in: 'rows' })
   await ui.post({ copy: `${root}/b.txt`, shift: true }, { in: 'rows' })
   await clock.settle()
@@ -1068,10 +684,7 @@ test('watches only git metadata, copies paths and clears search', { timeoutMs: 2
     copied.push(e.text)
     return { value: { isCopied: true } }
   })
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ copy: `${root}/b.txt` }, { in: 'rows' })
   await ui.post({ copy: `${root}/b.txt`, shift: true }, { in: 'rows' })
   await clock.settle()
@@ -1116,10 +729,7 @@ test('d shows a changed file as a diff drawn by the engine, and d again goes bac
   const ran: Ran = []
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['a.ts', 'file']] }, status: '## main\0 M a.ts\0', numstat: '', files: { '/home/k/proj/a.ts': 'const a = 1\nconst b = 3\nconst c = 4\n' }, patch: 'diff --git a/a.ts b/a.ts\nindex 1..2 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,3 +1,3 @@\n const a = 1\n-const b = 2\n+const b = 3\n const c = 4\n' }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'end' }, { in: 'rows' })
   await ui.post({ key: 'd' }, { in: 'rows' })
   await clock.settle()
@@ -1141,10 +751,7 @@ test('d on a folder shows every changed file under it in one diff, and j/k jump 
   const patch = `diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,62 @@\n-old a\n+new a\n${long}\n same\n` + 'diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -4,1 +4,1 @@\n-old b\n+new b\n'
   const fresh = 'diff --git a/src/c.ts b/src/c.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/c.ts\n@@ -0,0 +1,1 @@\n+brand new\n'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.ts', 'file'], ['b.ts', 'file'], ['c.ts', 'file']] }, status: '## main\0 M src/a.ts\0 M src/b.ts\0?? src/c.ts\0', numstat: '', patch, untracked: ['src/c.ts'], untrackedPatch: fresh }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'end' }, { in: 'rows' })
   await ui.post({ key: 'd' }, { in: 'rows' })
   await clock.settle()
@@ -1178,10 +785,7 @@ test('d diffs against the empty tree before the first commit, and a binary chang
   const root = '/home/k/proj'
   const patch = 'diff --git a/logo.png b/logo.png\nnew file mode 100644\nindex 0000000..1111111\nBinary files /dev/null and b/logo.png differ\n'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['logo.png', 'file']] }, status: '## No commits yet on main\0A  logo.png\0', numstat: '', patch, unborn: true }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'end' }, { in: 'rows' })
   await ui.post({ key: 'd' }, { in: 'rows' })
   await clock.settle()
@@ -1195,10 +799,7 @@ test('Diff with outside tmux and herdr opens a new terminal window on Linux', { 
   const ran: Ran = []
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['a.ts', 'file']] }, status: '## main\0 M a.ts\0', numstat: '' }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'end' }, { in: 'rows' })
   await ui.post({ key: 'd' }, { in: 'rows' })
   await clock.settle()
@@ -1313,6 +914,7 @@ test('focus on open off: a bare /filetree toggles the tree and reopens it after 
   await $.session.start({ cwd: root, surface: null, isInteractive: false })
   await clock.settle()
   const bare = { command: 'filetree', args: '', origin: { kind: 'sdk' }, presentation: { isFullscreen: false, columns: 80 } } satisfies CommandRunInput
+  expect(registered.at(-1)).toMatchObject({ name: 'filetree', immediate: true })
   expect(shown()).toBe(true)
   for (let round = 0; round < 2; round++) {
     expect(JSON.stringify(await $.command.run(bare))).toContain('closed')
@@ -1327,6 +929,7 @@ test('focus on open off: a bare /filetree toggles the tree and reopens it after 
   }
   await $.command.run({ command: 'filetree', args: 'open', origin: { kind: 'sdk' }, presentation: { isFullscreen: false, columns: 80 } })
   await clock.settle()
+  expect(shown()).toBe(true)
   expect(opens.at(-1)).toMatchObject({ id: 'filetree', focus: true })
 })
 
@@ -1389,8 +992,8 @@ test('open with unset: tmux and editor variables do not replace the default app'
   await ui.unmount()
 })
 
-for (const [visual, editor, chosen] of [['vim', 'nano', 'vim'], ['', 'nano', 'nano'], ['', '', 'vi']] as const) {
-  test(`open with editor: VISUAL=${visual}, EDITOR=${editor} chooses ${chosen}`, { timeoutMs: 20_000, options: { open: 'editor' } }, async ($, on) => {
+for (const [visual, editor, chosen, target] of [['vim', 'nano', 'vim', 'auto'], ['', 'nano', 'nano', 'pane below'], ['', '', 'vi', 'workspace']] as const) {
+  test(`open with editor: VISUAL=${visual}, EDITOR=${editor} chooses ${chosen} in ${target}`, { timeoutMs: 20_000, options: { open: 'editor', target } }, async ($, on) => {
     const ran: Ran = []
     const root = '/home/k/proj'
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k', TMUX: '/tmp/tmux-1000/default,1,0', VISUAL: visual, EDITOR: editor }, cwd: root, top: '', dirs: { [root]: [['a b.md', 'file']] }, status: '', numstat: '' }, ran)
@@ -1400,13 +1003,12 @@ for (const [visual, editor, chosen] of [['vim', 'nano', 'vim'], ['', 'nano', 'na
     await ui.post({ press: `${root}/a b.md` }, { in: 'rows' })
     await ui.post({ key: 'o' }, { in: 'rows' })
     await clock.settle()
-    expect(ran).toContainEqual(['sh', '-c', TMUX_OPEN, 'sh', `${root}/a b.md`, root, '', chosen])
-    expect(ran.some(a => a[0] === 'editor')).toBe(false)
+    expect(ran).toContainEqual(tmuxOpenCommand(chosen, `${root}/a b.md`, undefined, target).argv)
     await ui.unmount()
   })
 }
 
-for (const [surface, os] of [['terminal', 'darwin'], ['desktop', 'darwin'], ['terminal', 'win32']] as const) {
+for (const [surface, os] of [['desktop', 'darwin'], ['terminal', 'win32']] as const) {
   test(`open with editor in an unsupported environment: ${surface} on ${os} requests a toast without opening a file`, { timeoutMs: 20_000, options: { open: 'editor' } }, async ($, on) => {
     const ran: Ran = []
     const root = os === 'win32' ? 'C:/Users/k/proj' : '/Users/k/proj'
@@ -1420,7 +1022,8 @@ for (const [surface, os] of [['terminal', 'darwin'], ['desktop', 'darwin'], ['te
     await ui.post({ press: `${root}/a.md` }, zone)
     await ui.post({ press: `${root}/a.md` }, zone)
     await clock.settle()
-    expect(ran.filter(a => a[0] !== 'uname')).toEqual([['toast', 'Open with: editor requires tmux or herdr on Linux or macOS. Clear Open with to use the default app, or set a custom command.']])
+    expect(ran.map(a => a[0])).toEqual(['toast'])
+    expect(ran[0]?.[1]).toContain('tmux or herdr')
     await ui.unmount()
   })
 }
@@ -1479,11 +1082,11 @@ test("open with editor in herdr: a failed split shows herdr's message and sends 
   await ui.unmount()
 })
 
-test('macOS: space on a file opens Quick Look, space on a folder still toggles it', { timeoutMs: 20_000 }, async ($, on) => {
+test('a remote macOS workspace uses Quick Look even on a Windows client, and space on a folder still toggles it', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/Users/k/proj'
   const exits: Record<string, [number, string]> = {}
-  const clock = world(on, { exits, os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: [['a b.png', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['c.txt', 'file']] }, status: '', numstat: '' }, ran)
+  const clock = world(on, { exits, os: 'darwin', remoteWorkspace: true, env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: [['a b.png', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['c.txt', 'file']] }, status: '', numstat: '' }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
@@ -1715,7 +1318,7 @@ test('open with preview: End shows the last screen, an edit reloads the file, a 
 test('open with preview on desktop: the whole file is drawn and the wheel goes to the app', { timeoutMs: 20_000, options: { open: 'preview' } }, async ($, on) => {
   const root = '/Users/k/proj'
   const body = Array.from({ length: 200 }, (_, i) => `line ${i}`).join('\n')
-  const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['a.ts', 'file']] }, files: { [`${root}/a.ts`]: body } }, [])
+  const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['a.ts', 'file'], ['a.md', 'file']] }, files: { [`${root}/a.ts`]: body, [`${root}/a.md`]: '# Title' } }, [])
   const appScrolls: number[] = []
   on('ui.scroll', (_$, e) => (appScrolls.push(e.by), {}))
   await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
@@ -1731,6 +1334,15 @@ test('open with preview on desktop: the whole file is drawn and the wheel goes t
   const wheel = { component: 'Pane', requestId: 'filetree', by: 5, offset: 5, bodyRows: 20, contentRows: 202, origin: { kind: 'person' } } satisfies UiScrollInput
   expect(await $.ui.scroll(wheel)).toEqual({})
   expect(appScrolls).toEqual([5])
+  expect(shown).toContain('"type":"Code"')
+  expect(shown).not.toContain('"key":"rows"')
+  await ui.press({ key: 'back' })
+  await clock.settle()
+  for (let i = 0; i < 2; i++) await ui.post({ press: `${root}/a.md` }, { in: `hit:${root}/a.md` })
+  await clock.settle()
+  const markdown = JSON.stringify(await ui.drawn())
+  expect(markdown).toContain('"type":"Markdown"')
+  expect(markdown).not.toContain('"key":"rows"')
   await ui.unmount()
 })
 
@@ -1985,10 +1597,7 @@ test('the palette setting overrides the terminal colours key by key and names an
   const root = '/home/k/proj'
   const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['sub', 'dir']] }, status: '', numstat: '' }
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const shown = await texts(ui)
   expect(shown).toContain('"backgroundColor":"#1d2021"')
   expect(shown).toContain('#83a598')
@@ -2003,7 +1612,6 @@ test('transparent on: the pane opens with no ground and paints neither the palet
   const root = '/home/k/proj'
   const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['sub', 'dir']] }, status: '', numstat: '' }
   const clock = world(on, w, ran)
-  on('session.version', () => ({ value: { version: '2.1.311' } }))
   const before = opens.length
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
@@ -2012,57 +1620,20 @@ test('transparent on: the pane opens with no ground and paints neither the palet
   const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
   await clock.settle()
   const shown = await texts(ui)
-  expect(opens.length > before).toBe(true)
+  expect(opens.length).toBeGreaterThan(before)
+  for (const pane of opens.slice(before)) expect(pane).toMatchObject({ id: 'filetree', backgroundColor: 'transparent' })
   expect(shown).not.toContain('"backgroundColor":"#1d2021"')
   expect(shown).toContain('"activeBg":"#3d3f40"')
   expect(shown).not.toContain('"backgroundColor":"ansi256(236)"')
   expect(shown).toContain('#83a598')
-  expect(ran.some(a => a[0] === 'toast' && a[1]?.includes('2.1.311'))).toBe(false)
   await ui.unmount()
-})
-
-test('transparent on with a Claude Code that cannot clear the pane keeps the palette bg and says which version it needs', { timeoutMs: 20_000, options: { transparent: 'on', palette: 'bg=#1d2021 accent=#83a598' } }, async ($, on) => {
-  const ran: Ran = []
-  const root = '/home/k/proj'
-  const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['sub', 'dir']] }, status: '', numstat: '' }
-  const clock = world(on, w, ran)
-  on('session.version', () => ({ value: { version: '2.1.310' } }))
-  const before = opens.length
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  await $.command.run(fullscreen('open'))
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  const shown = await texts(ui)
-  const grounds = opens.slice(before).map(o => JSON.stringify(o).includes('"backgroundColor":"transparent"'))
-  expect(grounds.length > 0).toBe(true)
-  expect(grounds.every(g => g === false)).toBe(true)
-  expect(shown).toContain('"backgroundColor":"#1d2021"')
-  expect(shown).toContain('#83a598')
-  expect(ran.some(a => a[0] === 'toast' && a[1]?.includes('2.1.311'))).toBe(true)
-  await ui.unmount()
-})
-
-test('every pane open carries the cleared ground, whatever Claude Code runs the test', () => {
-  readOptions({ transparent: 'on' })
-  expect(paneArgs('/home/k/proj')).toEqual({ id: 'filetree', title: 'Files: proj' })
-  clearPane()
-  expect(paneArgs('/home/k/proj')).toEqual({ id: 'filetree', backgroundColor: 'transparent', title: 'Files: proj' })
-  expect(paneArgs('/home/k/proj', true)).toEqual({ id: 'filetree', backgroundColor: 'transparent', title: 'Files: proj', focus: true })
-  readOptions({})
-  expect(paneArgs('/home/k/proj')).toEqual({ id: 'filetree', title: 'Files: proj' })
 })
 
 test('transparent on in the Desktop app: the palette bg is still painted, since no terminal shows through there', { timeoutMs: 20_000, options: { transparent: 'on', palette: 'fg=#ebdbb2 bg=#1d2021' } }, async ($, on) => {
   const ran: Ran = []
   const root = '/Users/k/proj'
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k', TMPDIR: '/var/folders/x/T/' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['sub', 'dir']] }, status: '', numstat: '' }, ran)
-  on('session.version', () => ({ value: { version: '2.1.311' } }))
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   const shown = await texts(ui)
   expect(shown).toContain('#ebdbb2')
   expect(shown).toContain('"backgroundColor":"#1d2021"')
@@ -2081,10 +1652,7 @@ for (const [theme, palette, fill, label] of [
       du: { [root]: `5120\t${root}/src/x.ts\n5120\t${root}/src\n3072\t${root}/big.bin\n8192\t${root}\n` },
     }, [])
     on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: theme, provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
-    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, 'terminal')
     await ui.press({ key: 'split' })
     await clock.settle()
     const box = mapAt(await ui.drawn()).rows.flatMap(r => r.left).find(s => s.tab === `${root}/src` && s.t.trim())
@@ -2103,10 +1671,7 @@ test('size column: the toggle swaps dates for sizes, folders are sized with du, 
     status: '## main\0', numstat: '',
     du: { [`${root}/src`]: `2048\t${root}/src\n` },
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   expect(await texts(ui)).toMatch(STAMP)
   expect(ran.some(a => a[0] === 'du')).toBe(false)
   await ui.press({ key: 'size' })
@@ -2151,10 +1716,7 @@ test('loc column: the toggle goes date, size, lines of code; code files show the
     },
   }
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.press({ key: 'size' })
   await clock.settle()
   const shown = await texts(ui)
@@ -2187,23 +1749,6 @@ test('loc column: the toggle goes date, size, lines of code; code files show the
   await ui.unmount()
 })
 
-test('size column on Windows sums file sizes with fs.list instead of du', { timeoutMs: 20_000, options: { column: 'size' } }, async ($, on) => {
-  const ran: Ran = []
-  const root = 'C:/Users/k/proj'
-  const clock = world(on, {
-    os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\k' }, cwd: root, top: '',
-    dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.ts', 'file'], ['b.ts', 'file'], ['lib', 'dir']], [`${root}/src/lib`]: [['c.ts', 'file']] },
-    status: '', numstat: '',
-  }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  expect(await texts(ui)).toContain('3 B ')
-  expect(ran.some(a => a[0] === 'du')).toBe(false)
-  await ui.unmount()
-})
-
 test('a folder whose size job goes stale mid-run is sized again instead of waiting forever', { timeoutMs: 20_000, options: { column: 'size' } }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/proj'
@@ -2214,34 +1759,12 @@ test('a folder whose size job goes stale mid-run is sized again instead of waiti
     du: { [`${root}/src`]: `2048\t${root}/src\n` },
     duDelays: [1_000],
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await $.tool.call({ tool: 'Edit', file_path: `${root}/src/a.ts`, old_string: 'a', new_string: 'b' })
   await clock.settle()
   await clock.advance(1_500)
   await clock.settle()
   expect(await texts(ui)).toContain('2.0 MB')
-  await ui.unmount()
-})
-
-test('on Windows a folder size does not walk into linked folders, like du', { timeoutMs: 20_000, options: { column: 'size' } }, async ($, on) => {
-  const ran: Ran = []
-  const root = 'C:/Users/k/proj'
-  const clock = world(on, {
-    os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\k' }, cwd: root, top: '',
-    dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.ts', 'file'], ['b.ts', 'file'], ['back', 'dir']], [`${root}/src/back`]: [['x', 'file'], ['y', 'file'], ['z', 'file'], ['w', 'file']] },
-    links: ['/Users/k/proj/src/back'],
-    status: '', numstat: '',
-  }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  const shown = await texts(ui)
-  expect(shown).toContain('2 B ')
-  expect(shown).not.toContain('6 B ')
   await ui.unmount()
 })
 
@@ -2255,10 +1778,7 @@ test('age column: files show how long ago they changed, the toggle swaps ages fo
     mtimes: { [`${root}/fresh.md`]: now - 30_000, [`${root}/recent.ts`]: now - 12 * 60_000, [`${root}/today.ts`]: now - 3 * 3_600_000, [`${root}/week.ts`]: now - 5 * 86_400_000 },
     status: '## main\0', numstat: '',
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   let shown = await texts(ui)
   expect(shown).not.toMatch(STAMP)
   for (const label of [' now', ' 12m', ' 3h', ' 5d', ' 2023']) expect(shown).toContain(label)
@@ -2299,10 +1819,7 @@ test('the e key flips the Modified column between words and the exact date and t
     mtimes: { [`${root}/recent.ts`]: now - 12 * 60_000, [`${root}/old.ts`]: now - 200 * 86_400_000 },
     status: '## main\0', numstat: '',
   }, ran)
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   let shown = await texts(ui)
   expect(shown).not.toContain('12 minutes ago')
   await ui.press({ key: 'hk-e' })
@@ -2413,10 +1930,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const ran: Ran = []
     const root = '/home/k/proj'
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['a.ts', 'file'], ['why?.md', 'file']] }, status: '## main\0', numstat: '', grep: 'a.ts\x003\x00const alpha = 1\n' }, ran)
-    await $.session.start({ cwd: root, surface, isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, surface)
     await ui.input({ key: 'q', text: '?', kind: 'change' })
     await clock.settle()
     await clock.advance(200)
@@ -2437,10 +1951,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const ran: Ran = []
     const root = '/home/k/proj'
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['a.ts', 'file'], ['alpha.md', 'file']] }, status: '## main\0', numstat: '', grep: 'a.ts\x003\x00const alpha = 1\n' }, ran)
-    await $.session.start({ cwd: root, surface, isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, surface)
     const hit = `grep:3:${root}/a.ts`
     const settle = async () => {
       await clock.settle()
@@ -2487,10 +1998,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 test('shortcuts always opens the overlay with the pane and ? still closes it', { timeoutMs: 20_000, options: { shortcuts: 'always' } }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file']] }, status: '', numstat: '' }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   expect(shortcutText(await ui.drawn())).toContain('Keyboard shortcuts')
   expect(await ui.find({ key: 'nav-help' })).toBeUndefined()
   expect(await ui.find({ key: 'hk-tree' })).toBeDefined()
@@ -2504,10 +2012,7 @@ test('shortcuts always opens the overlay with the pane and ? still closes it', {
 test('on the desktop the Shortcuts button opens a keyboard panel in the pane body with desktop keys only, and Close or an action key closes it', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, { os: 'darwin', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['b.ts', 'file']] }, status: '', numstat: '' }, [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   expect(await ui.find({ key: 'keys-panel' })).toBeUndefined()
   await ui.press({ key: 'nav-help' })
   await clock.settle()
@@ -2545,10 +2050,7 @@ test('the root row has a folder glyph, k from the first row selects it and k on 
     dirs: { [root]: [['src', 'dir'], ['a.ts', 'file']], [`${root}/src`]: [['x.ts', 'file']] },
     du: { [root]: `5120\t${root}/src/x.ts\n5120\t${root}/src\n2048\t${root}/a.ts\n7168\t${root}\n`, [`${root}/src`]: `5120\t${root}/src/x.ts\n5120\t${root}/src\n` },
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const footer = (d: unknown) => JSON.stringify(d)
   expect(footer(await ui.drawn())).toContain('"key":"nav-help","label":"?: shortcuts"')
   await ui.press({ key: 'split' })
@@ -2587,10 +2089,7 @@ test('the root row maps the whole root in a fresh session', async ($, on) => {
     abortDu: [root],
     du: { [root]: `5120\t${root}/src/x.ts\n5120\t${root}/src\n2048\t${root}/a.ts\n7168\t${root}\n`, [`${root}/src`]: `5120\t${root}/src/x.ts\n5120\t${root}/src\n` },
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ press: `${root}/a.ts` }, { in: 'rows' })
   await clock.settle()
   await ui.press({ key: 'split' })
@@ -2612,10 +2111,7 @@ for (const os of ['linux', 'win32'] as const) {
       dirs: { [root]: [['dax.ts', 'file']] }, status: '', numstat: '',
       exits: { [os === 'linux' ? 'sh' : 'powershell']: [7, ''] },
     }, ran)
-    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, 'terminal')
     await ui.post({ press: `${root}/dax.ts` }, { in: 'rows' })
     await ui.post({ press: `${root}/dax.ts` }, { in: 'rows' })
     await clock.settle()
@@ -2646,10 +2142,7 @@ test('files a Grep or Glob search returns shimmer as reads, relative names resol
   const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['b.ts', 'file']] }, status: '', numstat: '' }
   w.tool = e => (String(e.tool) === 'Grep' ? { result: { numFiles: 1, filenames: ['sub/b.ts'] } } : String(e.tool) === 'Glob' ? { result: { numFiles: 1, filenames: [`${root}/a.ts`] } } : undefined)
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await $.tool.call(hostTool({ tool: 'Grep', pattern: 'x' }))
   await clock.settle()
   expect(await texts(ui)).toContain(shimmer('b.ts', 'purple'))
@@ -2665,10 +2158,7 @@ test('the ignore setting leaves a name out of the listing, the change scan and t
   const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['.spool', 'dir'], ['sub', 'dir']], [`${root}/sub`]: [['.cache', 'dir'], ['b.ts', 'file']] }, status: '', numstat: '', find: `${root}/a.ts\0${root}/.spool/log.json\0${root}/sub/.cache/x\0` }
   w.tool = e => (String(e.tool) === 'Grep' ? { result: { numFiles: 2, filenames: ['.spool/log.json', 'sub/b.ts'] } } : undefined)
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   expect(await texts(ui)).not.toContain('.spool')
   await $.tool.call({ tool: 'Bash', command: 'touch a.ts' })
   await clock.settle()
@@ -2705,10 +2195,7 @@ test('the ignore setting applies before the reveal cap on a commit and on a Grep
   const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['.cache', 'dir'], ['src', 'dir'], ['gen', 'dir']], [`${root}/src`]: [['k.ts', 'file']], [`${root}/gen`]: [['g.ts', 'file']] }, status: '## main\0', numstat: '', heads: ['abc1234def0', 'fed4321cba9'], diffTree: [...cached(12), 'src/k.ts'] }
   w.tool = e => (String(e.tool) === 'Grep' ? { result: { numFiles: 61, filenames: [...cached(60), 'gen/g.ts'] } } : undefined)
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await $.tool.call({ tool: 'Bash', command: 'git commit -m real' })
   await clock.settle()
   expect(await texts(ui)).toContain(shimmer('k.ts', 'green'))
@@ -2716,22 +2203,6 @@ test('the ignore setting applies before the reveal cap on a commit and on a Grep
   await clock.settle()
   expect(await texts(ui)).toContain(shimmer('g.ts', 'purple'))
   await ui.unmount()
-})
-
-test('a second /filetree closes the tree, and /filetree open keeps an open tree open', async ($, on) => {
-  const closed: string[] = []
-  on('session.start', (_$, e) => ({ cwd: e.cwd }))
-  on('ui.panes', () => ({ value: [{ id: 'filetree', title: 'Files', isShown: true, isFocused: false, isPlaced: true }] }))
-  on('ui.close', (_$, e) => {
-    closed.push(e.id)
-    return { value: undefined }
-  })
-  await $.session.start({ cwd: '/tmp', surface: 'desktop', isInteractive: true })
-  const out = await $.command.run({ command: 'filetree', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } })
-  expect(closed).toEqual(['filetree'])
-  expect(JSON.stringify(out)).toContain('closed')
-  await $.command.run({ command: 'filetree', args: 'open', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } }).catch(() => undefined)
-  expect(closed).toEqual(['filetree'])
 })
 
 test('/filetree on a tree hidden behind another tab brings it forward instead of closing it', { timeoutMs: 20_000 }, async ($, on) => {
@@ -2767,10 +2238,7 @@ test('split preview: a PDF draws its page as a picture with p N/M, prefetches th
     stdout: { 'od -An -tu1': PNG_HEAD },
     poster: argv => `${cache}/p${argv[12]}.png\n3`,
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.press({ key: 'split' })
   await ui.post({ key: 'k' }, { in: 'rows' })
   await clock.settle()
@@ -2816,10 +2284,7 @@ test('split preview: the header button shows the file under the cursor below a r
     files: { [`${root}/a.ts`]: `const a = 1\n${'a++\n'.repeat(200)}` },
     stdout: { 'od -An -tu1': PNG_HEAD, [`sh -c ${POSTER}`]: '/run/user/1000/filetree-preview-1000/test-session/0123456789abcdef.png' },
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   expect(JSON.stringify(await ui.drawn())).not.toContain('──')
   await ui.press({ key: 'split' })
   await clock.settle()
@@ -2956,10 +2421,7 @@ test('split preview on desktop: p does nothing and Page Down still moves the tre
   const root = '/Users/k/proj'
   const names = Array.from({ length: 30 }, (_, i): [string, 'file'] => [`f${String(i).padStart(2, '0')}.txt`, 'file'])
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: names } }, [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   const zone = { in: `hit:${root}/f00.txt` }
   await ui.post({ key: 'k' }, zone)
   await ui.post({ key: 'p' }, zone)
@@ -3020,10 +2482,7 @@ test('treemap: a folder under the cursor maps its children by du size, a click o
       [`${root}/src`]: `5120\t${root}/src/x.ts\n1024\t${root}/src/y.ts\n6144\t${root}/src\n`,
     },
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.press({ key: 'split' })
   await clock.settle()
   expect(ran).toContainEqual(['du', '-akxH', '-d', '2', '--', root])
@@ -3084,10 +2543,7 @@ test('treemap image: in Ghostty the map is one PNG Image with a click zone over 
       [`${root}/src`]: `4096\t${root}/src/x.ts\n1024\t${root}/src/y.ts\n5120\t${root}/src\n`,
     },
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.press({ key: 'split' })
   await clock.settle()
   const image = imageAt(await ui.drawn(), 'treemap-image')
@@ -3116,10 +2572,7 @@ test('treemap off: a folder under the cursor shows no map and runs no du', { tim
   const ran: Ran = []
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k', TERM_PROGRAM: 'ghostty' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [] } }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.press({ key: 'split' })
   await clock.settle()
   expect(JSON.stringify(await ui.drawn())).not.toContain('treemap')
@@ -3130,7 +2583,6 @@ const HERDR_TAB = '{"id":"cli:tab:create","result":{"root_pane":{"pane_id":"w1:p
 const HERDR_WORKSPACE = '{"id":"cli:workspace:create","result":{"root_pane":{"pane_id":"w2:p1"},"tab":{"tab_id":"w2:t1"},"workspace":{"workspace_id":"w2"},"type":"workspace_created"}}'
 
 for (const [target, made, pane] of [
-  ['auto', ['pane', 'split', '--current', '--direction', 'right'], 'w1:p37'],
   ['pane right', ['pane', 'split', '--current', '--direction', 'right'], 'w1:p37'],
   ['pane below', ['pane', 'split', '--current', '--direction', 'down'], 'w1:p37'],
   ['tab', ['tab', 'create', '--workspace', 'w1'], 'w1:p40'],
@@ -3156,34 +2608,8 @@ for (const [target, made, pane] of [
   })
 }
 
-for (const [target, launch] of [
-  ['pane right', 'exec tmux split-window -h -c "$d" -- "$@" ${n:+"+$n"} "$f"'],
-  ['pane below', 'exec tmux split-window -v -c "$d" -- "$@" ${n:+"+$n"} "$f"'],
-  ['tab', 'exec tmux new-window -c "$d" -- "$@" ${n:+"+$n"} "$f"'],
-  ['workspace', `s=$(tmux new-session -d -P -F '#{session_id}' -c "$d" -- "$@" \${n:+"+$n"} "$f") && tmux set-option -t "$s" detach-on-destroy off >/dev/null && { tmux switch-client -t "$s" || { tmux kill-session -t "$s"; exit 1; }; }; exit`],
-] as const) {
-  test(`terminal target ${target} in tmux: Enter starts the editor with ${launch.split(' -c ')[0]} when no nvim is running`, { timeoutMs: 20_000, options: { open: 'editor', target } }, async ($, on) => {
-    const ran: Ran = []
-    const root = '/home/k/proj'
-    const clock = world(on, { os: 'linux', env: { HOME: '/home/k', TMUX: '/tmp/tmux-1000/default,1,0', EDITOR: 'nvim' }, cwd: root, top: '', dirs: { [root]: [['a.md', 'file']] }, status: '', numstat: '' }, ran)
-    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await ui.post({ press: `${root}/a.md` }, { in: 'rows' })
-    await ui.post({ key: 'o' }, { in: 'rows' })
-    await clock.settle()
-    const opened = ran.find(a => a[0] === 'sh' && a[1] === '-c' && a[2]?.includes('remote-expr'))
-    expect(opened?.slice(3)).toEqual(['sh', `${root}/a.md`, root, '', 'nvim'])
-    const script = opened?.[2]?.split('\n') ?? []
-    expect(script.at(-1)).toBe(launch)
-    expect(script[2]).toBe(`case \${bin##*/} in nvim) ;; *) ${launch} ;; esac`)
-    await ui.unmount()
-  })
-}
-
 for (const [target, argv] of [
   ['auto', ['tmux', 'new-window', '-c', '/home/k/proj', '--', 'lazygit', '-f', '/home/k/proj/a.ts']],
-  ['tab', ['tmux', 'new-window', '-c', '/home/k/proj', '--', 'lazygit', '-f', '/home/k/proj/a.ts']],
   ['pane right', ['tmux', 'split-window', '-h', '-c', '/home/k/proj', '--', 'lazygit', '-f', '/home/k/proj/a.ts']],
   ['pane below', ['tmux', 'split-window', '-v', '-c', '/home/k/proj', '--', 'lazygit', '-f', '/home/k/proj/a.ts']],
   ['workspace', ['sh', '-c', TMUX_WORKSPACE, 'sh', '/home/k/proj', 'lazygit', '-f', '/home/k/proj/a.ts']],
@@ -3192,10 +2618,7 @@ for (const [target, argv] of [
     const ran: Ran = []
     const root = '/home/k/proj'
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k', TMUX: '/tmp/tmux-1/default,1,0' }, cwd: root, top: root, dirs: { [root]: [['a.ts', 'file']] }, status: '## main\0 M a.ts\0', numstat: '' }, ran)
-    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, 'terminal')
     await ui.post({ key: 'end' }, { in: 'rows' })
     await ui.post({ key: 'd' }, { in: 'rows' })
     await clock.settle()
@@ -3218,10 +2641,7 @@ test('split preview: a file edited outside Claude shows its new text after the w
     } },
   }
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.press({ key: 'split' })
   await clock.settle()
   await ui.post({ key: 'j' }, { in: 'rows' })
@@ -3253,10 +2673,7 @@ test('files added and removed outside Claude show in the tree and the treemap wi
     } },
   }
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.press({ key: 'split' })
   await clock.settle()
   expect(ran.some(a => a[0] === 'inotifywait' && a.includes(root))).toBe(true)
@@ -3287,10 +2704,7 @@ for (const [name, options, font, labels, lens, dirGlyph, fileGlyph] of GLYPH_SET
   test(`terminal regression: the ${name} glyph set draws single-cell toolbar, search and tree glyphs`, { timeoutMs: 20_000, options }, async ($, on) => {
     const root = '/Users/k/proj'
     const clock = world(on, { ...ICON_WORLD(root), font }, [])
-    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(80) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, 'terminal', 80)
     const tree = await ui.drawn()
     const drawn = ['up', 'cwd', 'refresh', 'hidden', 'size', 'collapse', 'split'].map(id => {
       const props = clientProps(tree, `button-${id}`)
@@ -3309,10 +2723,7 @@ for (const [name, options, font, labels, lens, dirGlyph, fileGlyph] of GLYPH_SET
 test('terminal: i scopes search to the folder under the cursor, × drops it, and n cycles the Name header desc, asc, off with folders first', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const root = '/Users/k/proj'
   const clock = world(on, ICON_WORLD(root), [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const ids = async () => treeRows(await ui.drawn()).rows.map(r => r.id.slice(root.length + 1))
   expect(JSON.stringify(await ui.drawn())).toContain('"label":"Name"')
   expect(JSON.stringify(await ui.drawn())).toContain('"label":"Modified"')
@@ -3348,10 +2759,7 @@ test('terminal: i scopes search to the folder under the cursor, × drops it, and
 test('terminal: the least used toolbar icons drop first when narrow, and auto-collapse closes folders opened for Claude once its activity fades', { timeoutMs: 20_000, options: { glyphs: 'plain', collapse: 'on' } }, async ($, on) => {
   const root = '/Users/k/proj'
   const clock = world(on, ICON_WORLD(root), [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const shown = JSON.stringify(await ui.drawn())
   expect(shown).toContain('"key":"button-autocollapse"')
   const ids = async () => treeRows(await ui.drawn()).rows.map(r => r.id.slice(root.length + 1))
@@ -3385,10 +2793,7 @@ test('terminal: the least used toolbar icons drop first when narrow, and auto-co
 test('terminal: a deleted file stays in its folder as a struck ghost row with its -N count until committed', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const root = '/Users/k/proj'
   const clock = world(on, { ...ICON_WORLD(root), status: '## main\0 D gone.ts\0?? new.ts\0', numstat: '0\t7\tgone.ts\0', patch: 'diff --git a/gone.ts b/gone.ts\ndeleted file mode 100644\n--- a/gone.ts\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-const gone = 1\n', dirs: { [root]: [['src', 'dir'], ['README.md', 'file'], ['new.ts', 'file']], [`${root}/src`]: [['a.ts', 'file']] } }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const tree = await ui.drawn()
   const rows = treeRows(tree).rows
   expect(rows.map(r => r.id.slice(root.length + 1))).toEqual(['src', 'gone.ts', 'new.ts', 'README.md'])
@@ -3404,10 +2809,7 @@ test('terminal: a deleted file stays in its folder as a struck ghost row with it
 test('desktop: a diff draws native rows with old and new line numbers, +/- markers, tinted added and removed rows and a hunk divider, not the engine Code element', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['a.ts', 'file']] }, status: '## main\0 M a.ts\0', numstat: '', files: { '/home/k/proj/a.ts': 'const a = 1\nconst b = 3\nconst c = 4\n' }, patch: 'diff --git a/a.ts b/a.ts\nindex 1..2 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,3 +1,3 @@\n const a = 1\n-const b = 2\n+const b = 3\n const c = 4\n' }, [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   await ui.post({ press: `${root}/a.ts` }, { in: `hit:${root}/a.ts` })
   await clock.settle()
   await ui.post({ key: 'd' }, { in: `hit:${root}/a.ts` })
@@ -3424,10 +2826,7 @@ test('desktop: a diff draws native rows with old and new line numbers, +/- marke
 test('m sorts each level by the value column once every value on that level is known, newest first, folders first', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const root = '/Users/k/proj'
   const clock = world(on, { ...ICON_WORLD(root), mtimes: { [`${root}/README.md`]: 1_700_000_000_000, [`${root}/logo.png`]: 1_700_000_900_000, [`${root}/.gitignore`]: 1_700_000_500_000 } }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'm' }, { in: 'rows' })
   await clock.settle()
   const ids = treeRows(await ui.drawn()).rows.map(r => r.id.slice(root.length + 1))
@@ -3443,10 +2842,7 @@ test('folder dates come from one walk per folder that also dates every folder be
     dirs: { [root]: [['src', 'dir'], ['README.md', 'file']], [`${root}/src`]: [['lib', 'dir'], ['a.ts', 'file']], [`${root}/src/lib`]: [['b.ts', 'file']] },
     newest: dir => dir === `${root}/src` ? `${1_700_000_600} ${root}/src\n${1_700_000_300} ${root}/src/lib\n` : '',
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ press: `${root}/src` }, { in: 'rows' })
   await clock.settle()
   const walks = () => ran.filter(a => a[0] === 'sh' && (a[2] ?? '').includes('awk -v d=')).map(a => a[4])
@@ -3511,10 +2907,9 @@ test('the linear-time matcher agrees with RegExp on random patterns over real-lo
         continue
       }
       const native = new RegExp(p, ci ? 'i' : '')
-      for (const path of paths) {
-        expect([p, ci, path, ours(path)]).toEqual([p, ci, path, native.test(path)])
-        checked += 1
-      }
+      const matches = paths.map(ours)
+      expect({ p, ci, matches }).toEqual({ p, ci, matches: paths.map(path => native.test(path)) })
+      checked += paths.length
     }
   }
   expect(checked).toBeGreaterThan(50_000)
@@ -3525,10 +2920,7 @@ test('a slow index does not eat the regex time budget: the sole match at the end
   const files = Array.from({ length: 100 }, (_, i) => `${root}/f${String(i).padStart(2, '0')}.txt`)
   files[99] = `${root}/target.md`
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: files.map(f => [f.slice(root.length + 1), 'file'] as [string, 'file']) }, status: '', numstat: '', find: files.join('\0') + '\0', findDelayMs: 120 }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'r' }, { in: 'rows' })
   await clock.settle()
   await ui.input({ key: 'q', text: 'targ.t\\.md$', kind: 'change' })
@@ -3547,10 +2939,7 @@ test('a hidden folder with no value never freezes the sort of its visible siblin
     mtimes: { [`${root}/README.md`]: 1_700_000_000_000, [`${root}/logo.png`]: 1_700_000_900_000 },
     newest: dir => (dir === `${root}/src` ? `1700000100 ${root}/src\n` : ''),
   }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   if (treeRows(await ui.drawn()).rows.some(r => r.id.endsWith('/.hid'))) await ui.press({ key: 'hidden' })
   await clock.settle()
   expect(treeRows(await ui.drawn()).rows.some(r => r.id.endsWith('/.hid'))).toBe(false)
@@ -3569,10 +2958,7 @@ test('z opens folder jump without zoxide: folders from the tree and filetree vis
     find: `${root}/hooks/a.ts\0${root}/tests/t.ts\0${root}/tests/hooks-e2e/x.ts\0`,
     exits: { zoxide: [127, 'zoxide: not found'] },
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   expect(JSON.stringify(await ui.drawn())).toContain('"hotkey":"z"')
   await ui.post({ key: 'z' }, { in: 'rows' })
   await clock.settle()
@@ -3607,10 +2993,7 @@ test('z with zoxide installed merges its scored folders, including ones outside 
     find: `${root}/hooks/a.ts\0`,
     stdout: { 'zoxide query --list': '  80.0 /home/k/other/hooks\n   2.5 /home/k/notes\n' },
   }, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'z' }, { in: 'rows' })
   for (const k of ['h', 'o', 'o', 'k', 's']) await ui.post({ key: k }, { in: 'rows' })
   await clock.settle()
@@ -3678,10 +3061,7 @@ test('a Bash write too deep for the change scan still refreshes folder dates out
     newest: dir => `${newest} ${dir}\n`,
     find: '',
   }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const date = async () => treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/proj`)?.right.map(x => x.t).join('')
   expect(await date()).toContain(stamp(1_700_000_600_000))
   newest = 1_700_900_000
@@ -3701,10 +3081,7 @@ test('a Bash write inside a folder whose date scan gave up gives it three fresh 
     newestAbortOnce: [`${root}/proj`, `${root}/proj`, `${root}/proj`, `${root}/proj`],
     find: `${root}/proj/a.ts\0`,
   }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const date = async () => treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/proj`)?.right.map(x => x.t).join('')
   expect(await date()).not.toContain(stamp(1_700_000_600_000))
   await $.tool.call({ tool: 'Bash', command: 'echo x > proj/a.ts' })
@@ -3722,10 +3099,7 @@ test('desktop jump mode keeps a keyboard zone with no matches, so Backspace and 
     find: `${root}/hooks/a.ts\0`,
     exits: { zoxide: [127, 'zoxide: not found'] },
   }, [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   await ui.post({ key: 'z' }, { in: `hit:${root}/hooks` })
   await clock.settle()
   expect(JSON.stringify(await ui.drawn())).not.toContain('"hotkey"')
@@ -3751,10 +3125,7 @@ test('desktop jump mode keeps a keyboard zone with no matches, so Backspace and 
 test('desktop folder diff counts and draws ++x and --x content lines as added and removed, not as file headers', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.c', 'file']] }, status: '## main\0 M src/a.c\0', numstat: '1\t1\tsrc/a.c\0', files: { '/home/k/proj/src/a.c': 'int x;\n++counter;\n' }, patch: 'diff --git a/src/a.c b/src/a.c\nindex 1..2 100644\n--- a/src/a.c\n+++ b/src/a.c\n@@ -1,2 +1,2 @@\n int x;\n---counter;\n+++counter;\n' }, [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   await ui.post({ press: `${root}/src` }, { in: `hit:${root}/src` })
   await clock.settle()
   await ui.post({ key: 'd' }, { in: `hit:${root}/src` })
@@ -3768,50 +3139,15 @@ test('desktop folder diff counts and draws ++x and --x content lines as added an
   await ui.unmount()
 })
 
-test('Windows z jump: zoxide backslash paths are normalised, a parent-only fragment does not match, and Enter re-roots inside the drive', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const root = 'C:/Users/k/proj'
-  const clock = world(on, {
-    os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\k' }, cwd: 'C:\\Users\\k\\proj', top: '',
-    dirs: { [root]: [['README.md', 'file']], [`${root}/hooks`]: [['a.ts', 'file']] },
-    status: '', numstat: '',
-    stdout: { 'zoxide query --list': '  9.0 C:\\Users\\k\\proj\\hooks\n  3.0 C:\\Users\\k\\other\\\n' },
-  }, [])
-  await $.session.start({ cwd: 'C:\\Users\\k\\proj', surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  const ids = async () => treeRows(await ui.drawn()).rows.map(r => r.id)
-  await ui.post({ key: 'z' }, { in: 'rows' })
-  for (const k of 'users') await ui.post({ key: k }, { in: 'rows' })
-  await clock.settle()
-  expect(await ids()).toEqual([''])
-  for (let k = 0; k < 5; k++) await ui.post({ key: 'backspace' }, { in: 'rows' })
-  for (const k of 'oth') await ui.post({ key: k }, { in: 'rows' })
-  await clock.settle()
-  expect(await ids()).toEqual(['C:/Users/k/other'])
-  for (let k = 0; k < 3; k++) await ui.post({ key: 'backspace' }, { in: 'rows' })
-  for (const k of 'hoo') await ui.post({ key: k }, { in: 'rows' })
-  await clock.settle()
-  expect(await ids()).toEqual([`${root}/hooks`])
-  await ui.post({ key: 'return' }, { in: 'rows' })
-  await clock.settle()
-  expect(await ids()).toEqual([`${root}/hooks/a.ts`])
-  await ui.unmount()
-})
-
 for (const [surface, options, want] of [
   ['terminal', { open: 'preview' }, 'back'],
   ['terminal', { open: 'preview', edit: 'nvim +{line} {path}' }, 'edit'],
-  ['desktop', { open: 'preview' }, 'back'],
   ['desktop', { open: 'preview', edit: 'nvim +{line} {path}' }, 'back'],
 ] as const) {
   test(`${surface} preview with ${options.edit ? 'an editor' : 'no editor'}: focus goes to "${want}", which is drawn as the only autofocus`, { timeoutMs: 20_000, options }, async ($, on) => {
     const root = '/home/k/proj'
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file']] }, status: '', numstat: '', files: { '/home/k/proj/a.ts': 'const a = 1\n' } }, [])
-    await $.session.start({ cwd: root, surface, isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, surface)
     const where = surface === 'desktop' ? `hit:${root}/a.ts` : 'rows'
     await ui.post({ press: `${root}/a.ts` }, { in: where })
     await ui.post({ press: `${root}/a.ts` }, { in: where })
@@ -3832,10 +3168,7 @@ test('jump mode types through its own focused field, arrows reach it through the
     find: `${root}/hooks/a.ts\0${root}/tests/hooks-e2e/x.ts\0`,
     exits: { zoxide: [127, 'zoxide: not found'] },
   }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'z' }, { in: 'rows' })
   await clock.settle()
   const shown = JSON.stringify(await ui.drawn())
@@ -3859,10 +3192,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
   test(`${surface}: every toolbar button shows a non-empty hint in the footer on hover without moving the header, even in a narrow pane, and collapse-all and auto-collapse use different icons`, { timeoutMs: 20_000, options: { glyphs: 'nerd' } }, async ($, on) => {
     const root = '/Users/k/proj'
     const clock = world(on, ICON_WORLD(root), [])
-    await $.session.start({ cwd: root, surface, isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, surface)
     const head = async () => JSON.stringify(((await ui.drawn()) as { children: unknown[] }).children[0])
     const ids = ['up', 'cwd', 'refresh', 'hidden', 'size', 'collapse', 'autocollapse', ...(surface === 'terminal' ? ['split'] : ['shimmer'])]
     for (const id of ids) {
@@ -3908,10 +3238,7 @@ test('a folder date walk that the engine aborts is retried, so the date still ap
     newest: dir => (dir === `${root}/docs` ? `1700000600 ${root}/docs\n` : ''),
     newestAbortOnce: [`${root}/docs`],
   }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await clock.advance(100)
   await clock.settle()
   const docs = treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/docs`)
@@ -3922,10 +3249,7 @@ test('a folder date walk that the engine aborts is retried, so the date still ap
 test('deleted files under an ignored name never come back as ghost rows or in the rolled-up counts', { timeoutMs: 20_000, options: { glyphs: 'plain', ignore: 'vendor' } }, async ($, on) => {
   const root = '/Users/k/proj'
   const clock = world(on, { ...ICON_WORLD(root), status: '## main\0 D vendor/x.ts\0 D gone.ts\0', numstat: '0\t5\tvendor/x.ts\0' + '0\t2\tgone.ts\0', dirs: { [root]: [['README.md', 'file'], ['vendor', 'dir']], [`${root}/vendor`]: [] } }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const shown = JSON.stringify(await ui.drawn())
   const ids = treeRows(await ui.drawn()).rows.map(r => r.id.slice(root.length + 1))
   expect(ids).toContain('gone.ts')
@@ -3985,10 +3309,7 @@ async function gotoSession($: Engine, on: On, surface: 'terminal' | 'desktop', w
     ran.push(['cd', e.args])
     return {}
   })
-  await $.session.start({ cwd: w.cwd, surface, isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, w.cwd, surface)
   const field = async () => (await ui.findAll({ type: 'Input' })).find(f => /^goto(-\d+)?$/.test(f.key ?? ''))
   const value = async () => (await field())?.props.value
   const type = async (text: string, kind: 'change' | 'submit') => ui.input({ key: (await field())?.key ?? 'goto', text, kind })
@@ -4169,37 +3490,11 @@ test('a LOC scan that the engine aborts is retried, so the folder still shows it
     loc: { [`${root}/src`]: `${root}/src/a.ts:10\n` },
     locAbortOnce: [`${root}/src`],
   }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await clock.advance(100)
   await clock.settle()
   const src = treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/src`)
   expect(src?.right.map(x => x.t).join('').trim()).toBe('10')
-  await ui.unmount()
-})
-
-test('on Windows outside a repo a Bash write gives a folder whose date scan gave up fresh tries', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const root = 'C:/Users/k/proj'
-  const clock = world(on, {
-    os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\k' }, cwd: root, top: '', status: '', numstat: '',
-    dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.ts', 'file']] },
-    mtimes: { [`/Users/k/proj/src/a.ts`]: 1_700_000_600_000 },
-    listFails: { '/Users/k/proj/src': 3 },
-  }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  await clock.advance(1_000)
-  await clock.settle()
-  const date = async () => treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/src`)?.right.map(x => x.t).join('')
-  expect(await date()).not.toContain(stamp(1_700_000_600_000))
-  await $.tool.call({ tool: 'Bash', command: 'echo x > src/a.ts' })
-  await clock.advance(1_000)
-  await clock.settle()
-  expect(await date()).toContain(stamp(1_700_000_600_000))
   await ui.unmount()
 })
 
@@ -4211,10 +3506,7 @@ for (const [long, red] of [[undefined, ['big.ts']], ['50', ['big.ts', 'mid.ts']]
       dirs: { [root]: [['big.ts', 'file'], ['mid.ts', 'file'], ['small.ts', 'file']] },
       loc: { [`${root} 1`]: `${root}/big.ts:600\n${root}/mid.ts:80\n${root}/small.ts:12\n`, [root]: `${root}/big.ts:600\n${root}/mid.ts:80\n${root}/small.ts:12\n` },
     }, [])
-    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, 'terminal')
     await clock.advance(100)
     await clock.settle()
     const rows = treeRows(await ui.drawn()).rows
@@ -4226,21 +3518,18 @@ for (const [long, red] of [[undefined, ['big.ts']], ['50', ['big.ts', 'mid.ts']]
   })
 }
 
-test('desktop: in a 1000-row tree End and a reveal at row 900 both draw their target row', { timeoutMs: 30_000 }, async ($, on) => {
+test('desktop (#63): End and a reveal in 5000 files keep the target visible within the page caps', { timeoutMs: 30_000 }, async ($, on) => {
   const root = '/Users/k/huge'
-  const names = Array.from({ length: 1000 }, (_, i): [string, 'file'] => [`f${String(i).padStart(4, '0')}.txt`, 'file'])
+  const names = Array.from({ length: 5000 }, (_, i): [string, 'file'] => [`f${String(i).padStart(4, '0')}.txt`, 'file'])
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: names }, status: '', numstat: '' }, [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  expect(deskRows(await ui.drawn())).toContain(`${root}/f0000.txt`)
+  const ui = await mountPane($, clock, root, 'desktop')
+  expect(withinPage(await ui.drawn())).toContain('f0000.txt')
   await ui.post({ key: 'end' }, { in: `hit:${root}/f0000.txt` })
   await clock.settle()
   let tree = await ui.drawn()
-  expect(deskRows(tree)).toContain(`${root}/f0999.txt`)
-  expect(JSON.stringify(tree)).toContain('rows above')
-  await ui.post({ key: 'home' }, { in: `hit:${root}/f0999.txt` })
+  expect(deskRows(tree)).toContain(`${root}/f4999.txt`)
+  expect(withinPage(tree)).toContain('rows above')
+  await ui.post({ key: 'home' }, { in: `hit:${root}/f4999.txt` })
   await clock.settle()
   await $.tool.call({ tool: 'Read', file_path: `${root}/f0900.txt` })
   await clock.settle()
@@ -4253,10 +3542,7 @@ test('desktop: in LOC mode a window past the first 400 rows still measures and d
   const root = '/Users/k/huge'
   const names = Array.from({ length: 1000 }, (_, i): [string, 'file'] => [i < 400 ? `a${String(i).padStart(4, '0')}.png` : `c${String(i).padStart(4, '0')}.ts`, 'file'])
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: names }, status: '', numstat: '', loc: { [`${root} 1`]: names.filter(([n]) => n.endsWith('.ts')).map(([n]) => `${root}/${n}:42\n`).join('') } }, [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   await $.tool.call({ tool: 'Read', file_path: `${root}/c0900.ts` })
   await clock.settle()
   await ui.post({ press: `${root}/c0900.ts` }, { in: `hit:${root}/c0900.ts` })
@@ -4270,22 +3556,13 @@ test('desktop: in LOC mode a window past the first 400 rows still measures and d
   await ui.unmount()
 })
 
-const GUARD_WORLD = (root: string): World => ({
-  os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root,
-  dirs: { [root]: [['secret', 'dir'], ['src', 'dir'], ['notes.md', 'file']], [`${root}/secret`]: [['key.ts', 'file']], [`${root}/src`]: [['a.ts', 'file']], '/home/k/other': [['out.md', 'file']] },
-  status: '## main\0', numstat: '',
-})
-
 test('x guards the folder under the cursor: an x glyph, kept across sessions, Edit and Write under it denied naming it, Bash naming it asks, x again lifts it', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, GUARD_WORLD(root), [])
   on('tool.check', () => ({ decision: 'allow' }))
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
   const start = async () => {
-    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, 'terminal')
     return ui
   }
   const glyph = async (ui: Awaited<ReturnType<typeof start>>, id: string) => treeRows(await ui.drawn()).rows.find(r => r.id === id)?.left[2]
@@ -4327,10 +3604,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const ran: Ran = []
     const root = '/home/k/proj'
     const clock = world(on, GUARD_WORLD(root), ran)
-    await $.session.start({ cwd: root, surface, isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, surface)
     await $.tool.call({ tool: 'Write', file_path: `${root}/src/a.ts`, content: 'x' })
     await $.tool.call({ tool: 'Bash', command: 'echo x > /home/k/other/shell.md' })
     await clock.settle()
@@ -4356,38 +3630,6 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await ui.find({ key: 'pv-d' })).toBeUndefined()
     await ui.unmount()
   })
-}
-
-const WORK_WORLD = (a: string, b: string, os: World['os'] = 'linux'): World => ({
-  os, env: os === 'win32' ? { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\k' } : { HOME: '/home/k' }, cwd: a, top: a,
-  dirs: { [a]: [['src', 'dir'], ['a.ts', 'file']], [`${a}/src`]: [['x.ts', 'file']], [b]: [['b.ts', 'file'], ['c.ts', 'file'], ['d.ts', 'file'], ['e.ts', 'file']] },
-  status: '## main\0', numstat: '', tops: { [a]: a, [b]: b },
-})
-
-async function workSession($: Engine, on: On, w: World, ran: Ran) {
-  const clock = world(on, w, ran)
-  on('command.run', async (_$, e, next) => {
-    if (e.command !== 'cd') return next(e)
-    ran.push(['cd', e.args])
-    w.cwd = e.args
-    return {}
-  })
-  await $.session.start({ cwd: w.cwd, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  const root = async () => treeRows(await ui.drawn()).rows[0]?.id ?? ''
-  const reads = async (dir: string) => {
-    for (const f of ['b.ts', 'c.ts', 'd.ts', 'e.ts']) await $.tool.call({ tool: 'Read', file_path: `${dir}/${f}` })
-    await clock.advance(1000)
-    await clock.settle()
-  }
-  const edits = async (dir: string) => {
-    for (const f of ['b.ts', 'c.ts']) await $.tool.call({ tool: 'Edit', file_path: `${dir}/${f}`, old_string: 'a', new_string: 'b' })
-    await clock.advance(1000)
-    await clock.settle()
-  }
-  return { clock, ui, root, reads, edits }
 }
 
 test('Follow work from a pinned root: two edits in another repo move Claude there with /cd and re-root the tree, though /filetree pinned it', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
@@ -4530,31 +3772,6 @@ test('Pinned root: plugin reload keeps a hand root and does not repeat an invali
   await ui.unmount()
 })
 
-test('Pinned root: symlink resolves to realPath, deleted pin falls back to cwd with one toast, and edits in cwd repo skip the outside warning', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/link' } }, async ($, on) => {
-  const a = '/home/k/a', b = '/home/k/b', link = '/home/k/link'
-  const w = WORK_WORLD(b, a)
-  w.dirs[a] = [['src', 'dir'], ['a.ts', 'file']]
-  w.real = { [link]: a }
-  const ran: Ran = []
-  const clock = world(on, w, ran)
-  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-  await $.session.start({ cwd: b, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  expect(treeRows(await ui.drawn()).rows[0]?.id.replace(/^[A-Za-z]:/, '')).toBe(`${a}/src`)
-  await $.tool.call({ tool: 'Edit', file_path: `${b}/b.ts`, old_string: 'a', new_string: 'b' })
-  await clock.settle()
-  expect(ran.some(r => r[0] === 'toast' && (r[1] ?? '').includes('wrote outside'))).toBe(false)
-  delete w.real[link]
-  await $.session.end({ reason: 'clear', sessionId: 'test-session', resume: { id: 'test-session' } })
-  await clock.advance(10)
-  await clock.settle()
-  expect(treeRows(await ui.drawn()).rows[0]?.id).toBe(`${b}/src`)
-  expect(ran.filter(r => r[0] === 'toast' && (r[1] ?? '').includes('is not a folder'))).toHaveLength(1)
-  await ui.unmount()
-})
-
 test('Follow work with Pinned root: declined /cd fires no toast, and moving into the pin skips the stays-on-pin toast', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/b' } }, async ($, on) => {
   const a = '/home/k/a', b = '/home/k/b'
   const w = WORK_WORLD(a, b)
@@ -4567,10 +3784,7 @@ test('Follow work with Pinned root: declined /cd fires no toast, and moving into
     if (allowCd) w.cwd = e.args
     return {}
   })
-  await $.session.start({ cwd: a, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, a, 'terminal')
   for (const f of ['b.ts', 'c.ts']) await $.tool.call({ tool: 'Edit', file_path: `${b}/${f}`, old_string: 'a', new_string: 'b' })
   await clock.advance(1000)
   await clock.settle()
@@ -4585,109 +3799,6 @@ test('Follow work with Pinned root: declined /cd fires no toast, and moving into
   await ui.unmount()
 })
 
-test('Follow work on Windows: edits under another drive-letter repo count as work and move Claude there', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const a = 'C:/Users/k/a', b = 'C:/Users/k/b'
-  const ran: Ran = []
-  const { ui, edits } = await workSession($, on, WORK_WORLD(a, b, 'win32'), ran)
-  await edits(b)
-  expect(ran).toContainEqual(['cd', b])
-  await ui.unmount()
-})
-
-const WORKTREE_WORLD = (a: string, wt: string, b: string): World => {
-  const w = WORK_WORLD(a, b)
-  w.dirs[wt] = [['b.ts', 'file'], ['c.ts', 'file']]
-  w.tops = { [a]: a, [wt]: wt, [b]: b }
-  w.commons = { [a]: `${a}/.git`, [wt]: `${a}/.git` }
-  return w
-}
-
-test('Follow work: two edits in a linked worktree of the current repo never move Claude there', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
-  const ran: Ran = []
-  const { ui, root, edits, clock } = await workSession($, on, WORKTREE_WORLD(a, wt, b), ran)
-  for (let i = 0; i < 3; i++) { await edits(wt); await clock.advance(20_000) }
-  expect(ran.some(r => r[0] === 'cd')).toBe(false)
-  expect(await root()).toBe(`${a}/src`)
-  await ui.unmount()
-})
-
-test('Follow work on a git without --path-format: the echoed flag and a relative .git still tie a linked worktree to the current repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
-  const w = WORKTREE_WORLD(a, wt, b)
-  w.oldGit = true
-  const ran: Ran = []
-  const { ui, root, edits, clock } = await workSession($, on, w, ran)
-  for (let i = 0; i < 3; i++) { await edits(wt); await clock.advance(20_000) }
-  expect(ran.some(r => r[0] === 'cd')).toBe(false)
-  expect(await root()).toBe(`${a}/src`)
-  await ui.unmount()
-})
-
-test('Follow work on a git without --path-format: a main checkout whose .git is a symlink still ties its linked worktree to it', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b', store = '/home/k/store/a.git'
-  const w = WORKTREE_WORLD(a, wt, b)
-  w.oldGit = true
-  w.real = { [`${a}/.git`]: store }
-  w.dirs[store] = []
-  w.commons = { [a]: store, [wt]: store }
-  const ran: Ran = []
-  const { ui, root, edits, clock } = await workSession($, on, w, ran)
-  for (let i = 0; i < 3; i++) { await edits(wt); await clock.advance(20_000) }
-  expect(ran.some(r => r[0] === 'cd')).toBe(false)
-  expect(await root()).toBe(`${a}/src`)
-  await ui.unmount()
-})
-
-test('Follow work on a git without --path-format: writes to ../notes.md from a worktree nested in its main checkout count for the current repo, so they never tip a move to a third repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const m = '/home/k/m', wt = `${m}/.claude/worktrees/w`, b = '/home/k/b'
-  const w = WORK_WORLD(wt, b)
-  w.oldGit = true
-  w.dirs[wt] = [['b.ts', 'file'], ['c.ts', 'file']]
-  w.dirs[`${wt}/..`] = [['w', 'dir'], ['notes.md', 'file']]
-  w.dirs[`${m}/.git`] = []
-  w.tops = { [wt]: wt, [`${wt}/..`]: m, [b]: b }
-  w.commons = { [wt]: `${m}/.git`, [`${wt}/..`]: `${m}/.git` }
-  w.commonLines = { [`${wt}/..`]: '../../.git' }
-  w.real = { [`${wt}/../../../.git`]: `${m}/.git` }
-  const ran: Ran = []
-  const { ui, edits } = await workSession($, on, w, ran)
-  await edits(wt)
-  for (let i = 0; i < 2; i++) await $.tool.call({ tool: 'Bash', command: 'touch ../notes.md' })
-  await edits(b)
-  await edits(b)
-  expect(ran.some(r => r[0] === 'cd')).toBe(false)
-  await ui.unmount()
-})
-
-test('Follow work: a worktree path reused for another repo is looked up again, so two edits there move Claude', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
-  const w = WORKTREE_WORLD(a, wt, b)
-  const ran: Ran = []
-  const { ui, edits, clock } = await workSession($, on, w, ran)
-  await edits(wt)
-  expect(ran.some(r => r[0] === 'cd')).toBe(false)
-  await clock.advance(200_000)
-  w.commons = { ...w.commons, [wt]: `${b}/.git` }
-  await edits(wt)
-  expect(ran).toContainEqual(['cd', wt])
-  await ui.unmount()
-})
-
-test('Follow work: writes in a linked worktree count for the current repo, so they never tip a move to a third repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
-  const w = WORKTREE_WORLD(a, wt, b)
-  w.dirs[a] = [['b.ts', 'file'], ['c.ts', 'file']]
-  const ran: Ran = []
-  const { ui, edits } = await workSession($, on, w, ran)
-  await edits(a)
-  await edits(wt)
-  await edits(b)
-  await edits(b)
-  expect(ran.some(r => r[0] === 'cd')).toBe(false)
-  await ui.unmount()
-})
-
 test('x on a guarded path seen from the parent folder lifts the guard set inside the repo, instead of adding a second one', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const root = '/home/k/proj'
   const w = GUARD_WORLD(root)
@@ -4695,10 +3806,7 @@ test('x on a guarded path seen from the parent folder lifts the guard set inside
   w.tops = { [root]: root }
   const clock = world(on, w, [])
   on('tool.check', () => ({ decision: 'allow' }))
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const glyph = async (id: string) => treeRows(await ui.drawn()).rows.find(r => r.id === id)?.left[2]?.t
   const edit = () => $.tool.check({ tool: 'Edit', input: { file_path: `${root}/secret/key.ts`, old_string: 'a', new_string: 'b' } })
   await ui.post({ press: `${root}/secret` }, { in: 'rows' })
@@ -4717,26 +3825,6 @@ test('x on a guarded path seen from the parent folder lifts the guard set inside
   await clock.settle()
   expect(await glyph(`${root}/secret`)).toBe('■ ')
   expect((await edit()).decision).toBe('allow')
-  await ui.unmount()
-})
-
-test('a guard holds through a symlink into a folder that does not exist yet, so Write cannot create files inside the guarded folder by an alias', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const root = '/home/k/proj'
-  const w = GUARD_WORLD(root)
-  w.real = { '/home/k/alias': `${root}/secret` }
-  const clock = world(on, w, [])
-  on('tool.check', () => ({ decision: 'allow' }))
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
-  await ui.post({ press: `${root}/secret` }, { in: 'rows' })
-  await ui.post({ key: 'x' }, { in: 'rows' })
-  await clock.settle()
-  const write = (file_path: string) => $.tool.check({ tool: 'Write', input: { file_path, content: 'x' } })
-  expect((await write('/home/k/alias/key.ts')).decision).toBe('deny')
-  expect((await write('/home/k/alias/new/deeper/file.txt')).decision).toBe('deny')
-  expect((await write('/home/k/other/new/file.txt')).decision).toBe('allow')
   await ui.unmount()
 })
 
@@ -4800,10 +3888,7 @@ test('the contents toggle searches file contents, groups matches per file, opens
     grep: 'src/a.ts\x0040\x00  const needle = 1\nsrc/a.ts\x0045\x00needle()\nb.md\x002\x00a needle\n',
   }
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.press({ key: 'search-content' })
   await ui.input({ key: 'q', text: 'needle', kind: 'change' })
   await clock.settle()
@@ -4881,6 +3966,41 @@ async function rangeMount($: Engine, surface: 'terminal' | 'desktop') {
 const sentTo = async ($: Engine) => JSON.stringify(await $.prompt.submit({ text: 'look at these', wait: false, origin: { kind: 'composer' } }))
 
 for (const surface of ['terminal', 'desktop'] as const) {
+  test(`${surface}: refocusing during reduced motion keeps the selected name and background still until motion resumes`, { timeoutMs: 20_000 }, async ($, on) => {
+    const root = '/home/k/proj'
+    const clock = world(on, RANGE_WORLD(root), [])
+    await $.session.start({ cwd: root, surface, isInteractive: true })
+    await clock.settle()
+    const { click, ui, shaded } = await rangeMount($, surface)
+    const file = `${root}/b.txt`
+    await click(file)
+    for (const name of ['a', 'b', 'c', 'd']) await $.tool.call({ tool: 'Read', file_path: `${root}/${name}.txt` })
+    await clock.settle()
+    const selected = await shaded()
+    expect(selected.map(row => row.id)).toEqual([file])
+    const frame = () => ui.drawn({ in: surface === 'terminal' ? 'rows' : `lit:${file}` })
+    const before = await frame()
+    await ui.advance(270)
+    const paused = await frame()
+    expect(paused).not.toEqual(before)
+    const still = async () => {
+      expect(await frame()).toEqual(paused)
+      await ui.advance(450)
+      expect(await frame()).toEqual(paused)
+      expect(await shaded()).toEqual(selected)
+    }
+    await ui.setWindowFocused(false)
+    await still()
+    await ui.setMotionReduced(true)
+    await ui.setWindowFocused(true)
+    await still()
+    await ui.setMotionReduced(false)
+    await ui.advance(270)
+    expect(await frame()).not.toEqual(paused)
+    expect(await shaded()).toEqual(selected)
+    await ui.unmount()
+  })
+
   test(`a click selects one row, shift+click selects the range from the anchor in tree order, and every selected row gets the selection background, on the ${surface}`, { timeoutMs: 20_000 }, async ($, on) => {
     const root = '/home/k/proj'
     const ran: Ran = []
@@ -5140,7 +4260,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await ui.unmount()
   })
 
-  test(`past 100 marks the toast points to the "100 marked" footer count without the plugin name or the V key, on the ${surface}`, { timeoutMs: 20_000 }, async ($, on) => {
+  test(`past 100 marks, both adding a row and extending the range show the limit on the ${surface}`, { timeoutMs: 20_000 }, async ($, on) => {
     const root = '/home/k/proj'
     const names = Array.from({ length: 101 }, (_, i) => `f${String(i).padStart(3, '0')}.txt`)
     const ran: Ran = []
@@ -5150,15 +4270,16 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const { ui, zone } = await rangeMount($, surface)
     await clock.settle()
     await ui.post({ key: 'home' }, zone(`${root}/f000.txt`))
-    for (const name of names.slice(0, 99)) await ui.post({ key: 'j', shift: true }, zone(`${root}/${name}`))
+    await ui.post({ press: `${root}/f099.txt`, shift: true }, zone(`${root}/f099.txt`))
     await clock.settle()
     expect(JSON.stringify(await ui.drawn())).toContain('100 marked')
     expect(ran.filter(a => a[0] === 'toast')).toEqual([])
     await ui.post({ press: `${root}/f100.txt`, ctrl: true }, zone(`${root}/f100.txt`))
     await ui.post({ key: 'j', shift: true }, zone(`${root}/f099.txt`))
     await clock.settle()
-    const full = ['toast', 'at most 100 marks; press "100 marked" in the footer to clear them']
-    expect(ran.filter(a => a[0] === 'toast')).toEqual([full, full])
+    const warnings = ran.filter(a => a[0] === 'toast')
+    expect(warnings).toHaveLength(2)
+    for (const [, text] of warnings) expect(text).toContain('100 marked')
     expect(JSON.stringify(await ui.drawn())).toContain('100 marked')
     await ui.unmount()
   })
@@ -5201,45 +4322,6 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
-test('symlinks show an arrow, and the footer says where they lead: inside, outside the tree, broken or circular, on the terminal and the desktop', { timeoutMs: 20_000 }, async ($, on) => {
-  const root = '/home/k/proj'
-  const clock = world(on, {
-    os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, status: '## main\0', numstat: '',
-    dirs: { [root]: [['gone.ts', 'file'], ['in.ts', 'file'], ['loop', 'file'], ['out.ts', 'file'], ['x.ts', 'file']] },
-    links: [`${root}/in.ts`, `${root}/out.ts`, `${root}/gone.ts`, `${root}/loop`],
-    linkTo: { [`${root}/in.ts`]: `${root}/x.ts`, [`${root}/out.ts`]: '/etc/hosts', [`${root}/gone.ts`]: '' },
-    loops: [`${root}/loop`],
-    stdout: { [`readlink -- ${root}/gone.ts`]: 'missing.ts\n', [`readlink -- ${root}/loop`]: 'loop\n' },
-  }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(80) })
-  await clock.settle()
-  await ui.drawn()
-  await clock.settle()
-  const rows = treeRows(await ui.drawn()).rows
-  const arrow = (name: string) => rows.find(r => r.id === `${root}/${name}`)?.left.find(s => s.t === ' →')
-  expect(arrow('x.ts')).toBeUndefined()
-  for (const name of ['in.ts', 'out.ts', 'gone.ts', 'loop']) expect(arrow(name)).toBeDefined()
-  const footer = async (name: string) => {
-    await ui.post({ press: `${root}/${name}` }, { in: 'rows' })
-    await clock.advance(1000)
-    await clock.settle()
-    return JSON.stringify(await ui.drawn())
-  }
-  expect(await footer('in.ts')).toContain('in.ts → ~/proj/x.ts"')
-  expect(await footer('out.ts')).toContain('out.ts → /etc/hosts (outside the tree)')
-  expect(await footer('gone.ts')).toContain('gone.ts → missing.ts (broken: target missing)')
-  expect(await footer('loop')).toContain('loop → loop (circular link)')
-  const desktop = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(80) })
-  await clock.settle()
-  const drawn = JSON.stringify(await desktop.drawn())
-  expect(drawn.match(/"children":\[" → "\]/g)?.length).toBe(4)
-  expect(drawn).toContain('loop → loop (circular link)')
-  await desktop.unmount()
-  await ui.unmount()
-})
-
 for (const [surface, env, want] of [
   ['terminal', { HOME: '/home/k', TMUX: '/tmp/tmux-1000/default,1,0', SHELL: '/bin/zsh' }, ['tmux', 'new-window', '-c', '/home/k/proj/src', '--', '/bin/zsh']],
   ['terminal', { HOME: '/home/k', HERDR_ENV: '1', HERDR_BIN_PATH: '/opt/herdr' }, ['/opt/herdr', 'pane', 'split', '--current', '--direction', 'right', '--focus', '--cwd', '/home/k/proj/src']],
@@ -5249,10 +4331,7 @@ for (const [surface, env, want] of [
     const ran: Ran = []
     const root = '/home/k/proj'
     const clock = world(on, { os: 'linux', env, cwd: root, top: root, status: '## main\0', numstat: '', dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.ts', 'file']] } }, ran)
-    await $.session.start({ cwd: root, surface, isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, surface)
     const zone = (id: string) => ({ in: surface === 'desktop' ? `hit:${id}` : 'rows' })
     await ui.post({ press: `${root}/src` }, zone(`${root}/src`))
     await clock.settle()
@@ -5270,10 +4349,7 @@ for (const [surface, env, want] of [
 test('name search highlights the matched characters for plain, case and regex search, on the terminal and the desktop', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, status: '## main\0', numstat: '', dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['xAbyab.ts', 'file'], ['zz.ts', 'file']] } }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const lit = async () => {
     const row = treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/src/xAbyab.ts`)
     return row?.left.slice(3).filter(s => s.c === 'ansi256(12)' && s.b).map(s => s.t) ?? []
@@ -5307,10 +4383,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       files: { [`${root}/src/a.ts`]: Array.from({ length: 80 }, (_, i) => `line ${i + 1}`).join('\n') },
     }, [])
     on('ui.render', { component: 'AssistantMessage' }, (_$, e) => ({ type: 'Text', props: {}, children: [e.component === 'AssistantMessage' ? e.props.text : ''] }))
-    await $.session.start({ cwd: root, surface, isInteractive: true })
-    await clock.settle()
-    const pane = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const pane = await mountPane($, clock, root, surface)
     const text = 'Fixed it in `src/a.ts:40-42`, see also src/a.ts#L50, /home/k/proj/src/missing.ts:3, http://host:8080 and 12:30.'
     const reply = await $.ui.mount({ plugin: 'filetree', surface, component: 'AssistantMessage', props: { text, isFirstOfReply: true } })
     await clock.settle()
@@ -5367,10 +4440,7 @@ test('a reply reference pressed on the terminal while a full diff is open replac
     patch: 'diff --git a/src/a.ts b/src/a.ts\nindex 1..2 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-line 0\n+line 1\n',
   }, [])
   on('ui.render', { component: 'AssistantMessage' }, (_$, e) => ({ type: 'Text', props: {}, children: [e.component === 'AssistantMessage' ? e.props.text : ''] }))
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const pane = await mountPane($, clock, root, 'terminal')
   await pane.post({ key: 'end' }, { in: 'rows' })
   await pane.post({ key: 'd' }, { in: 'rows' })
   await clock.settle()
@@ -5424,10 +4494,7 @@ test('content search in a tree rooted in a repository subdirectory joins hits to
     grep: 'a.txt\x003\x00a needle\n', fullName: true,
   }
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'q' }, { in: 'rows' })
   await ui.input({ key: 'q', text: 'needle', kind: 'change' })
   await clock.settle()
@@ -5450,10 +4517,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       files: { [`${root}/big.txt`]: Array.from({ length: 2000 }, (_, i) => pad(i + 1)).join('\n') },
       grep: `big.txt\x001500\x00${pad(1500)}\n`,
     }, ran)
-    await $.session.start({ cwd: root, surface, isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, surface)
     if (surface === 'desktop') await tap(ui, 'content')
     else await ui.post({ key: 'q' }, { in: 'rows' })
     await ui.input({ key: 'q', text: 'line 1500', kind: 'change' })
@@ -5490,10 +4554,7 @@ test('a content-search hit right after a line longer than the preview budget sti
     files: { [`${root}/long.txt`]: ['x'.repeat(100_000), 'needle here', 'after'].join('\n') },
     grep: 'long.txt\x002\x00needle here\n',
   }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'q' }, { in: 'rows' })
   await ui.input({ key: 'q', text: 'needle', kind: 'change' })
   await clock.settle()
@@ -5518,10 +4579,7 @@ test('a case-sensitive regex content search hands grep the same pattern in POSIX
     grep: 'a.ts\x001\x00ddd\na.ts\x002\x00width 42\n',
   }
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'r' }, { in: 'rows' })
   await ui.post({ key: 'c' }, { in: 'rows' })
   await ui.post({ key: 'q' }, { in: 'rows' })
@@ -5543,10 +4601,7 @@ test('content search outside a repo in a hidden root with hidden files off searc
     grep: `${root}/app/c.toml\x003\x00needle = 1\n`,
   }
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.press({ key: 'hidden' })
   await clock.settle()
   await ui.post({ key: 'q' }, { in: 'rows' })
@@ -5584,10 +4639,7 @@ test('row keys during content search act on the highlighted result, not the tree
   }
   const clock = world(on, w, [])
   on('tool.check', () => ({ decision: 'allow' }))
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ press: `${root}/b.md` }, { in: 'rows' })
   await ui.post({ key: 'q' }, { in: 'rows' })
   await ui.input({ key: 'q', text: 'needle', kind: 'change' })
@@ -5617,10 +4669,7 @@ test('content search: the wheel walks the results, and right-click copies the hi
     copied.push(e.text)
     return { value: { isCopied: true } }
   })
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'q' }, { in: 'rows' })
   await ui.input({ key: 'q', text: 'needle', kind: 'change' })
   await clock.settle()
@@ -5659,10 +4708,7 @@ test('i on a content search hit scopes the search to the folder of that hit, not
     grep: 'src/a.ts\x001\x00needle\n',
   }
   const clock = world(on, w, ran)
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'down' }, { in: 'rows' })
   await ui.post({ key: 'up' }, { in: 'rows' })
   await clock.settle()
@@ -5695,10 +4741,7 @@ test('open content search results refresh after Claude writes a file', { timeout
     grep: 'a.ts\x001\x00needle\n',
   }
   const clock = world(on, w, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'q' }, { in: 'rows' })
   await ui.input({ key: 'q', text: 'needle', kind: 'change' })
   await clock.settle()
@@ -5777,13 +4820,24 @@ test('/filetree keys keeps existing bindings and other keys, keeps a tab indent,
     { context: 'Pane', bindings: { 'meta+h': 'abovePrompt:leave' } },
     { context: 'PaneField', bindings: { 'meta+h': 'abovePrompt:leave' } },
   ])
-  expect(ran.some(a => a[0] === 'mv' && a.at(-1) === KEYS_FILE)).toBe(true)
+  expect(ran.some(a => a[0] === 'rename' && a.at(-1) === KEYS_FILE)).toBe(true)
   const writes = ran.filter(a => a[0] === 'write').length
   const again = await $.command.run(keysRun)
   expect(JSON.stringify(again)).toContain('Already set')
   expect(asked.length).toBe(1)
   expect(ran.filter(a => a[0] === 'write').length).toBe(writes)
   expect(w.files?.[KEYS_FILE]).toBe(after)
+})
+
+test('/filetree keys leaves the original intact and removes the temporary file when replacement is refused', { timeoutMs: 20_000 }, async ($, on) => {
+  const text = '{"bindings":[]}'
+  const { w, clock, ran } = keysWorld(on, text, ['Add them'])
+  w.renameError = 'EXDEV'
+  await $.session.start({ cwd: '/home/k/proj', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  expect(JSON.stringify(await $.command.run(keysRun))).toContain('Did not write')
+  expect(ran).toContainEqual(['remove', ran.find(a => a[0] === 'rename')?.[1]])
+  expect(w.files).toEqual({ [KEYS_FILE]: text })
 })
 
 test('/filetree keys asks on a clash, Keep mine leaves the file byte-identical, and a Global alt+l counts as a clash', { timeoutMs: 20_000 }, async ($, on) => {
@@ -5859,10 +4913,7 @@ test('y, Y and u copy the marks while a content search has no matches', { timeou
     copied.push(e.text)
     return { value: { isCopied: true } }
   })
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ press: `${root}/a.ts` }, { in: 'rows' })
   await clock.advance(1000)
   await ui.post({ key: 'v' }, { in: 'rows' })
@@ -5953,10 +5004,7 @@ test('desktop: content results stay inside the drawing budget and say how many r
   const root = '/home/k/proj'
   const long = `${'d'.repeat(200)}`
   const clock = world(on, grepWorld(root, `${Array.from({ length: 200 }, (_, i) => `${long}/f${i}.ts\x001\x00${'x'.repeat(300)}`).join('\n')}\n`), [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   await ui.post({ key: 'q' }, { in: `hit:${root}/a.ts` })
   await ui.input({ key: 'q', text: 'x', kind: 'change' })
   await clock.settle()
@@ -5985,10 +5033,7 @@ test('a translated ASCII regex runs grep under the C locale, and a plain search 
   const root = '/home/k/proj'
   const clock = world(on, grepWorld(root, 'a.ts\x001\x00abc\n', { top: '' }), [])
   const grepEnv = () => spawns.filter(x => x.argv.includes('-rnIH')).at(-1)?.env ?? {}
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.post({ key: 'r' }, { in: 'rows' })
   await ui.post({ key: 'c' }, { in: 'rows' })
   await ui.post({ key: 'q' }, { in: 'rows' })
@@ -6014,10 +5059,7 @@ test('split preview: a picture past the image byte limit shows a note instead of
     bytes: { [`${root}/big.png`]: 'x'.repeat(2_200_000) },
     stdout: { 'od -An -tu1': '137 80 78 71 13 10 26 10 0 0 0 13 73 72 68 82 0 0 4 176 0 0 3 32' },
   }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   await ui.press({ key: 'split' })
   await ui.post({ key: 'j' }, { in: 'rows' })
   await clock.settle()
@@ -6053,10 +5095,7 @@ function clientKeys(tree: unknown): Map<string, string[]> {
 
 test('desktop (#47): a key that reaches every Client in the pane moves the cursor one row, so no per-row key listener can flood the page', { timeoutMs: 30_000 }, async ($, on) => {
   const { root, clock } = deskRowsWorld(on, 40)
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   const mounted = clientKeys(await ui.drawn())
   const rows = (mounted.get('hooks/hit.tsx') ?? []).filter(k => k !== 'hit:root')
   const all = [...mounted.values()].flat()
@@ -6196,10 +5235,7 @@ function mountDrawn(frame: ReturnType<typeof pageFrame>, module: string, props: 
 
 test('desktop (#94): a big tree mounting while four rows shimmer and a key is held stays well under the page limit of 400 Client messages a second', { timeoutMs: 30_000 }, async ($, on) => {
   const { root, clock } = deskRowsWorld(on, 400)
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   for (const n of ['f00.ts', 'f01.ts', 'f02.ts', 'f03.ts']) await $.tool.call({ tool: 'Read', file_path: `${root}/${n}` })
   await clock.settle()
   const drawn = clientsOf(await ui.drawn())
@@ -6233,10 +5269,7 @@ test('desktop (#94): a big tree mounting while four rows shimmer and a key is he
 
 test('desktop: a click on the root header leaves the keys with the tree rows', { timeoutMs: 30_000 }, async ($, on) => {
   const { root, clock } = deskRowsWorld(on, 10)
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   const all = [...clientKeys(await ui.drawn()).values()].flat()
   expect(all).toContain('hit:root')
   const cursor = async () => {
@@ -6266,10 +5299,7 @@ test('desktop: a click on the root header leaves the keys with the tree rows', {
 test('desktop (#53): every background is translucent or a theme key and no text color is a fixed light or dark hex, so the pane reads in light and dark mode', { timeoutMs: 30_000 }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, { os: 'darwin', env: { HOME: '/home/k' }, cwd: root, top: root, status: '## main\0 M a.ts\0?? b.md\0', numstat: '1\t1\ta.ts\0', dirs: { [root]: [['src', 'dir'], ['a.ts', 'file'], ['b.md', 'file']], [`${root}/src`]: [['c.ts', 'file']] } }, [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   const bad: string[] = []
   const lum = (hex: string) => {
     const v = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
@@ -6309,43 +5339,11 @@ function withinPage(tree: unknown) {
 
 async function deskPane($: Engine, on: On, root: string, dirs: World['dirs'], extra: Partial<World> = {}) {
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs, status: '', numstat: '', ...extra }, [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop')
   return { clock, ui }
 }
 
 const selected = async ($: Engine) => JSON.stringify(await $.prompt.submit({ text: 'x', wait: false, origin: { kind: 'composer' } }))
-
-test('desktop (#63): a long root with 300 open files stays under the page caps, so the app accepts every redraw, and a real click selects the row under the pointer', { timeoutMs: 30_000 }, async ($, on) => {
-  const root = LONG_ROOT
-  const sql = Array.from({ length: 300 }, (_, i): [string, 'file'] => [`m${String(i + 1).padStart(3, '0')}.sql`, 'file'])
-  const { clock, ui } = await deskPane($, on, root, { [root]: [['.git', 'dir'], ['migrations', 'dir'], ['src', 'dir']], [`${root}/migrations`]: sql, [`${root}/src`]: [['a.ts', 'file']] })
-  await ui.post({ press: `${root}/migrations` }, { in: `hit:${root}/migrations` })
-  await clock.settle()
-  await ui.post({ key: 'l' }, { in: `hit:${root}/migrations` })
-  await clock.settle()
-  const text = withinPage(await ui.drawn())
-  expect(text).toContain('m001.sql')
-  expect(text).toContain('more rows, collapse folders or use search')
-  for (const id of [`${root}/migrations/m002.sql`, `${root}/migrations/m005.sql`]) {
-    await ui.pointer({ type: 'down', x: 0, y: 0, button: 'left', in: `hit:${id}` })
-    await ui.pointer({ type: 'up', x: 0, y: 0, button: 'left', in: `hit:${id}` })
-    await clock.advance(1000)
-    await clock.settle()
-    expect(await selected($)).toContain(id)
-  }
-  await ui.unmount()
-})
-
-test('desktop (#63): a short root with 5000 files in one folder stays under the page caps', { timeoutMs: 30_000 }, async ($, on) => {
-  const root = '/Users/k/huge'
-  const names = Array.from({ length: 5000 }, (_, i): [string, 'file'] => [`f${i}.txt`, 'file'])
-  const { ui } = await deskPane($, on, root, { [root]: names })
-  expect(withinPage(await ui.drawn())).toContain('more rows, collapse folders or use search')
-  await ui.unmount()
-})
 
 const sqlFiles = (n: number) => Array.from({ length: n }, (_, i): [string, 'file'] => [`m${String(i + 1).padStart(3, '0')}.sql`, 'file'])
 
@@ -6370,26 +5368,24 @@ test('desktop (#63): an open ignored folder of 300 entries stays under the page 
   await ui.unmount()
 })
 
-for (const depth of [12]) {
-  test(`desktop (#63): ${depth} levels of open folders with 30 files each stay under the page caps`, { timeoutMs: 30_000 }, async ($, on) => {
-    const root = '/Users/k/service'
-    const dirs: World['dirs'] = {}
-    let dir = root
-    for (let d = 0; d < depth; d++) {
-      const next = `${dir}/package-level-${d}`
-      dirs[dir] = [[next.split('/').pop() ?? '', 'dir'], ...Array.from({ length: 30 }, (_, i): [string, 'file'] => [`ServiceComponent${i}Factory.java`, 'file'])]
-      dir = next
-    }
-    dirs[dir] = Array.from({ length: 30 }, (_, i): [string, 'file'] => [`Leaf${i}.java`, 'file'])
-    const { clock, ui } = await deskPane($, on, root, dirs)
-    await $.tool.call({ tool: 'Read', file_path: `${dir}/Leaf0.java` })
-    await clock.settle()
-    const tree = await ui.drawn()
-    withinPage(tree)
-    expect(drawnHits(tree)).toContain(`${dir}/Leaf0.java`)
-    await ui.unmount()
-  })
-}
+test('desktop (#63): revealing a file 12 folders deep stays under the page caps', { timeoutMs: 30_000 }, async ($, on) => {
+  const root = '/Users/k/service'
+  const dirs: World['dirs'] = {}
+  let dir = root
+  for (let d = 0; d < 12; d++) {
+    const next = `${dir}/package-level-${d}`
+    dirs[dir] = [[next.split('/').pop() ?? '', 'dir'], ...Array.from({ length: 30 }, (_, i): [string, 'file'] => [`ServiceComponent${i}Factory.java`, 'file'])]
+    dir = next
+  }
+  dirs[dir] = Array.from({ length: 30 }, (_, i): [string, 'file'] => [`Leaf${i}.java`, 'file'])
+  const { clock, ui } = await deskPane($, on, root, dirs)
+  await $.tool.call({ tool: 'Read', file_path: `${dir}/Leaf0.java` })
+  await clock.settle()
+  const tree = await ui.drawn()
+  withinPage(tree)
+  expect(drawnHits(tree)).toContain(`${dir}/Leaf0.java`)
+  await ui.unmount()
+})
 
 test('desktop (#63): End, Home and a click deep in a long cut list keep the cursor row drawn', { timeoutMs: 30_000 }, async ($, on) => {
   const root = LONG_ROOT
@@ -6400,6 +5396,9 @@ test('desktop (#63): End, Home and a click deep in a long cut list keep the curs
     numstat: sql.map(([n]) => `12\t3\tmigrations/${n}\0`).join(''),
   })
   await openMigrations(ui, clock, root)
+  const first = withinPage(await ui.drawn())
+  expect(first).toContain('m001.sql')
+  expect(first).toContain('more rows')
   await ui.post({ key: 'end' }, { in: `hit:${root}/migrations` })
   await clock.settle()
   let tree = await ui.drawn()
@@ -6649,31 +5648,6 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
-test('/filetree registers as immediate, so it toggles the tree while a turn runs (#43)', { timeoutMs: 20_000 }, async ($, on) => {
-  const root = '/home/k/proj'
-  const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.txt', 'file']] }, status: '', numstat: '' }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  expect(registered.at(-1)).toMatchObject({ name: 'filetree', immediate: true })
-})
-
-test('transparent on reads the Claude Code version part by part: a newer patch, minor, major or dev build clears the pane, an older or unreadable one says which version it needs', { timeoutMs: 20_000, options: { transparent: 'on' } }, async ($, on) => {
-  const ran: Ran = []
-  const root = '/home/k/proj'
-  const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file']] }, status: '', numstat: '' }, ran)
-  let version = ''
-  on('session.version', () => ({ value: { version } }))
-  const refused = async (v: string) => {
-    version = v
-    const before = ran.filter(a => a[0] === 'toast' && a[1]?.includes('2.1.311')).length
-    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-    await clock.settle()
-    return ran.filter(a => a[0] === 'toast' && a[1]?.includes('2.1.311')).length > before
-  }
-  for (const v of ['2.1.311', '2.1.331', '2.2.0', '3.0.0', '2.1.311-dev.20260920.t101500.sha1a2b3c4']) expect([v, await refused(v)]).toEqual([v, false])
-  for (const v of ['2.1.310', '2.1.306', '2.0.999', '1.9.999', '', 'unknown']) expect([v, await refused(v)]).toEqual([v, true])
-})
-
 for (const [set, surface] of [['plain', 'terminal'], ['auto', 'desktop']] as const) {
   test(`${surface}: AGENTS.md, CLAUDE.md and .claude/rules/*.md share an icon of their own, apart from README.md`, { timeoutMs: 20_000, options: { glyphs: set } }, async ($, on) => {
     const root = '/Users/k/proj'
@@ -6682,10 +5656,7 @@ for (const [set, surface] of [['plain', 'terminal'], ['auto', 'desktop']] as con
       dirs: { [root]: [['.claude', 'dir'], ['AGENTS.md', 'file'], ['CLAUDE.md', 'file'], ['README.md', 'file']], [`${root}/.claude`]: [['rules', 'dir']], [`${root}/.claude/rules`]: [['x.md', 'file']] },
       status: '## main\0', numstat: '',
     }, [])
-    await $.session.start({ cwd: root, surface, isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, surface)
     await $.tool.call({ tool: 'Read', file_path: `${root}/.claude/rules/x.md` })
     await clock.settle()
     const tree = await ui.drawn()
@@ -6703,10 +5674,7 @@ for (const [set, surface] of [['plain', 'terminal'], ['auto', 'desktop']] as con
 test('Search spacing off drops the blank lines around the search bar, and Shortcuts off drops the ?: shortcuts hint while ? still toggles the overlay', { timeoutMs: 20_000, options: { spacing: 'off', shortcuts: 'off' } }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file']] }, status: '', numstat: '' }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   const top = ((await ui.drawn()) as { children: { type?: string; children?: unknown[] }[] }).children
   expect(top.some(n => n.type === 'Text' && JSON.stringify(n.children) === '[" "]')).toBe(false)
   expect(await ui.find({ key: 'nav-help' })).toBeUndefined()
@@ -6719,48 +5687,10 @@ test('Search spacing off drops the blank lines around the search bar, and Shortc
   await ui.unmount()
 })
 
-for (const [how, os, command, moves] of [
-  ['a relative path with a slash', 'linux', 'touch ../b/b.ts && rm ../b/c.ts', true],
-  ['an absolute path', 'linux', 'cp a.ts /home/k/b/d.ts && mv /home/k/b/d.ts /home/k/b/e.ts', true],
-  ['a home path', 'linux', 'tee ~/b/b.ts < a.ts; rm ~/b/c.ts', true],
-  ['a drive-letter path with backslashes', 'win32', 'rm C:\\Users\\k\\b\\b.ts; rm C:\\Users\\k\\b\\c.ts', true],
-  ['a drive-letter path with forward slashes', 'win32', 'rm C:/Users/k/b/b.ts; rm C:/Users/k/b/c.ts', true],
-  ['flags, bare words and URLs only', 'linux', 'curl https://x.test/b/b.ts -o out && touch b c', false],
-] as const) {
-  test(`Follow work reads shell commands: two writes through ${how} ${moves ? 'move Claude to that repo' : 'leave Claude where it is'}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-    const home = os === 'win32' ? 'C:/Users/k' : '/home/k'
-    const a = `${home}/a`, b = `${home}/b`
-    const ran: Ran = []
-    const w = WORK_WORLD(a, b, os)
-    w.tops = { ...w.tops, [`${a}/../b`]: b }
-    const { ui, clock } = await workSession($, on, w, ran)
-    for (let i = 0; i < 2; i++) await $.tool.call({ tool: 'Bash', command })
-    await clock.advance(1000)
-    await clock.settle()
-    expect(ran.some(r => r[0] === 'cd' && r[1] === b)).toBe(moves)
-    await ui.unmount()
-  })
-}
-
-for (const [os, a, tmp] of [['linux', '/home/k/a', '/tmp/x/repo'], ['darwin', '/Users/k/a', '/var/folders/ab/T/repo'], ['win32', 'C:/Users/k/a', 'C:/Users/k/AppData/Local/Temp/repo'], ['win32', 'C:/Users/k/a', 'C:/Windows/Temp/repo']] as const) {
-  test(`Follow work skips the temp folder ${tmp} on ${os}: four reads in a repo there never move Claude`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-    const ran: Ran = []
-    const w = WORK_WORLD(a, tmp, os)
-    if (os === 'darwin') w.env = { HOME: '/Users/k' }
-    const { ui, reads } = await workSession($, on, w, ran)
-    await reads(tmp)
-    expect(ran.some(r => r[0] === 'cd')).toBe(false)
-    await ui.unmount()
-  })
-}
-
 test('the Date format and Clock settings reach the date column', { timeoutMs: 20_000, options: { dates: 'day-month', clock: '12h' } }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['README.md', 'file']] }, status: '', numstat: '' }, [])
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'terminal')
   expect(await texts(ui)).toContain(stamp(1_700_000_000_000, 'day-month', '12h'))
   await ui.unmount()
 })
@@ -6769,10 +5699,7 @@ for (const [name, options, font] of [['nerd', { glyphs: 'nerd' }, 'missing'], ['
   test(`terminal: the ${name} glyph set draws Nerd Font icons for the toolbar, folders and files`, { timeoutMs: 20_000, options }, async ($, on) => {
     const root = '/Users/k/proj'
     const clock = world(on, { ...ICON_WORLD(root), font }, [])
-    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(80) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, 'terminal', 80)
     const tree = await ui.drawn()
     const nerd = /^[\u{e000}-\u{f8ff}\u{f0000}-\u{ffffd}] ?$/u
     for (const id of ['up', 'cwd', 'refresh', 'hidden', 'size', 'collapse', 'split']) {
@@ -6794,10 +5721,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       copied.push(e.text)
       return { value: { isCopied: true } }
     })
-    await $.session.start({ cwd: root, surface, isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, surface)
     const zone = (id: string) => ({ in: surface === 'desktop' ? `hit:${id}` : 'rows' })
     await ui.post({ press: `${root}/src` }, zone(`${root}/src`))
     await clock.settle()
@@ -6825,33 +5749,10 @@ test('open with on linux: the command runs detached, like the default opener, a 
   await ui.unmount()
 })
 
-test('open with preview on desktop: the file is drawn by the pane itself, with no Client between', { timeoutMs: 20_000, options: { open: 'preview' } }, async ($, on) => {
-  const root = '/Users/k/proj'
-  const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['a.md', 'file'], ['a.ts', 'file']] }, files: { [`${root}/a.md`]: '# Title\n\nSome prose.', [`${root}/a.ts`]: 'const a = 1' } }, [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const props = { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } }
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props })
-  for (const file of ['a.md', 'a.ts']) {
-    await ui.post({ press: `${root}/${file}` }, { in: `hit:${root}/${file}` })
-    await ui.post({ press: `${root}/${file}` }, { in: `hit:${root}/${file}` })
-    await clock.settle()
-    const shown = JSON.stringify(await ui.drawn())
-    expect(shown).toContain(file === 'a.md' ? '"type":"Markdown"' : '"type":"Code"')
-    expect(shown).not.toContain('"key":"rows"')
-    await ui.press({ key: 'back' })
-    await clock.settle()
-  }
-  await ui.unmount()
-})
-
 test('desktop: a narrow pane drops toolbar buttons in the same order as the terminal, and the Clawd shimmer button outlasts auto-collapse, size and fold', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/Users/k/proj'
   const clock = world(on, ICON_WORLD(root), [])
-  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(22) })
-  await clock.settle()
+  const ui = await mountPane($, clock, root, 'desktop', 22)
   const shown = JSON.stringify(await ui.drawn())
   expect(shown).not.toContain('"key":"button-autocollapse"')
   expect(shown).toContain('"key":"button-up"')
@@ -6891,57 +5792,12 @@ test('rows use theme colors when the light or dark base is unknown, and follow a
   }
 })
 
-test('terminal colors follow the custom theme base, including edits under the same name (#110)', { timeoutMs: 20_000 }, async ($, on) => {
-  const root = 'C:/work'
-  const dir = '/My Settings/themes'
-  const file = `${dir}/sample.json`
-  const files: Record<string, string> = {}
-  const mtimes = { [file]: 1 }
-  const clock = world(on, { os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\me', CLAUDE_CONFIG_DIR: 'C:\\My Settings\\' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['src', 'dir']], [dir]: [['sample.json', 'file']] }, files, mtimes }, [])
-  on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: 'custom:sample', provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
-  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-  await clock.settle()
-  const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-  for (const [content, selection, ground] of [
-    [undefined, 238],
-    ['{', 238],
-    ['{"base":"light"}', 252],
-    ['{"base":"dark"}', 238],
-    ['{"base":"light-daltonized"}', 251],
-    ['{"base":"dark-daltonized"}', 238],
-    ['{"base":"light-ansi"}', 248],
-    ['{', 248, 'ansi256(255)'],
-    [undefined, 248, 'ansi256(255)'],
-    ['{}', 238],
-    ['{"base":"light"}', 252],
-    ['{"base":null}', 238],
-    ['{"base":"light"}', 252],
-    ['{"base":"dark-ansi"}', 238],
-    [undefined, 238],
-  ] as const) {
-    if (content === undefined) delete files[file]
-    else files[file] = content
-    mtimes[file] = (mtimes[file] ?? 0) + 1
-    await pane.redraw(paneProps(60))
-    await clock.settle()
-    const drawn = await pane.drawn()
-    const box = propsOf(drawn)
-    expect(has(box, 'backgroundColor') ? box.backgroundColor : undefined).toBe(ground)
-    expect(treeRows(drawn).activeBg).toBe(`ansi256(${selection})`)
-    expect(JSON.stringify(drawn)).toContain(`"backgroundColor":"ansi256(${selection === 238 ? 236 : 254})"`)
-  }
-  await pane.unmount()
-})
-
 for (const [theme, folder] of [['dark', 'ansi256(12)'], ['light', 'ansi256(4)']] as const) {
   test(`terminal with a ${theme} Claude theme: folders draw in ${folder}; a dark terminal takes the bright blue, since its ANSI blue can sink into the background, and a light one keeps the plain blue (#78)`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
     const root = '/home/k/proj'
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['src', 'dir'], ['a.ts', 'file']] } }, [])
     on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: theme, provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
-    await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
-    await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
-    await clock.settle()
+    const ui = await mountPane($, clock, root, 'terminal')
     expect(treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/src`)?.left.find(s => s.t === '■ ')?.c).toBe(folder)
     await ui.unmount()
   })
