@@ -35,6 +35,7 @@ pull request credits them even when the code that shipped was rewritten.
 - Age style setting that writes the age column in words, and the `e` key that flips age and exact time: [@MiguelDiLalla](https://github.com/MiguelDiLalla) ([#89](https://github.com/data-goblin/claude-code-filetree/pull/89))
 - A linked worktree of the current repo no longer moves Claude under Follow work: [@nycom](https://github.com/nycom) ([#96](https://github.com/data-goblin/claude-code-filetree/pull/96))
 - Writes by subagents and Workflow agents never move Claude on their own under Follow work: [@nycom](https://github.com/nycom) ([#97](https://github.com/data-goblin/claude-code-filetree/pull/97))
+- Touched only setting and button, a view of just the files Claude has touched this session: [@nickawilliams](https://github.com/nickawilliams) ([#128](https://github.com/data-goblin/claude-code-filetree/pull/128))
 
 ## Ideas
 
