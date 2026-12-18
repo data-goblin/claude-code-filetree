@@ -65,14 +65,14 @@ export function isGhost(t: FileTree, id: string): boolean {
   return t.git[id] === 'D' && ghostsOf(t).some(n => n.id === id)
 }
 
-let plain: Pick<FileTree, 'nodes' | 'expanded' | 'root' | 'showHidden'> & { rows: Row[] } | undefined
+let plain: Pick<FileTree, 'nodes' | 'expanded' | 'root' | 'showHidden' | 'touched' | 'touchedOnly'> & { rows: Row[] } | undefined
 
 export function rowsOf(base: FileTree): Row[] {
   const ghosts = ghostsOf(base)
   if (!ghosts.length && !base.sortCol && !base.query) {
-    const { nodes, expanded, root, showHidden } = base
-    if (plain && plain.nodes === nodes && plain.expanded === expanded && plain.root === root && plain.showHidden === showHidden) return plain.rows
-    plain = { nodes, expanded, root, showHidden, rows: visibleRows(base) }
+    const { nodes, expanded, root, showHidden, touched, touchedOnly } = base
+    if (plain && plain.nodes === nodes && plain.expanded === expanded && plain.root === root && plain.showHidden === showHidden && plain.touched === touched && plain.touchedOnly === touchedOnly) return plain.rows
+    plain = { nodes, expanded, root, showHidden, touched, touchedOnly, rows: visibleRows(base) }
     return plain.rows
   }
   plain = undefined

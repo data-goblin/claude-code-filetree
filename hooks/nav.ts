@@ -181,6 +181,7 @@ export async function pressHeader($: EngineInterface, id: string): Promise<void>
       else settle()
     }
   } else if (id === 'hidden') await pressButton($, 'hidden')
+  else if (id === 'touched') await pressButton($, 'touched')
   else if (id === 'size') await pressButton($, 'column')
   else if (id === 'collapse' && !(await get($)).expanded.length) await expandAll($)
   else if (id === 'collapse') await patch($, cur => ({ expanded: [], nodes: dropBelow(cur.nodes, cur.nodes.filter(x => x.parent === cur.root && x.kind === 'dir').map(x => x.id)) }))
