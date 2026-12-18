@@ -417,6 +417,7 @@ test('desktop: k on the first row and a click on the root header never put the c
 const BUTTON_SETTINGS = [
   { key: 'shimmer', button: 'shimmer', alt: 'shimmer', from: 'on', to: 'off', litFrom: true, stays: 'Activity shimmer stays on' },
   { key: 'hidden', button: 'hidden', alt: 'dots', from: 'show', to: 'hide', litFrom: true, stays: 'Hidden files stay shown' },
+  { key: 'touched', button: 'touched', alt: 'touched', from: 'off', to: 'on', litFrom: false, stays: 'Touched only stays off' },
   { key: 'column', button: 'size', alt: 'size', from: 'age', to: 'size', litFrom: false, stays: 'Right column stays age' },
   { key: 'collapse', button: 'autocollapse', alt: 'auto', from: 'off', to: 'on', litFrom: false, stays: 'Auto-collapse stays off' },
 ] as const
@@ -623,6 +624,72 @@ async function scrolledTree($: Engine, on: On) {
   expect((await ids())[0]).toBe(`${root}/f02.txt`)
   return { root, clock, ui, ids }
 }
+
+test('touched only: the button hides every file Claude has not touched this session, keeps the touched ones and their folders past the shimmer, survives a re-root and says when nothing was touched', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const root = '/home/k/proj'
+  const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', status: '', numstat: '', dirs: { '/home/k': [['proj', 'dir']], [root]: [['docs', 'dir'], ['src', 'dir'], ['a.ts', 'file'], ['b.ts', 'file']], [`${root}/docs`]: [['d.md', 'file']], [`${root}/src`]: [['x.ts', 'file'], ['y.ts', 'file']] } }, [])
+  const ui = await mountPane($, clock, root, 'terminal')
+  const ids = async () => treeRows(await ui.drawn()).rows.map(r => r.id).filter(Boolean)
+  const under = (dir: string) => async () => (await ids()).map(id => id.slice(dir.length + 1))
+  const shown = under(root)
+  expect(await shown()).toEqual(['docs', 'src', 'a.ts', 'b.ts'])
+  await ui.press({ key: 'touched' })
+  await clock.settle()
+  expect(await shown()).toEqual([])
+  expect(await texts(ui)).toContain('no files Claude touched yet')
+  await $.tool.call({ tool: 'Read', file_path: `${root}/a.ts` })
+  await $.tool.call({ tool: 'Edit', file_path: `${root}/src/x.ts`, old_string: 'a', new_string: 'b' })
+  await clock.settle()
+  expect(await shown()).toEqual(['src', 'src/x.ts', 'a.ts'])
+  expect(await texts(ui)).toContain(shimmer('x.ts', 'orange'))
+  await clock.advance(5_000)
+  await clock.settle()
+  expect(await texts(ui)).not.toContain(shimmer('x.ts', 'orange'))
+  expect(await shown()).toEqual(['src', 'src/x.ts', 'a.ts'])
+  await ui.input({ key: 'q', text: 'y', kind: 'change' })
+  await clock.settle()
+  expect(await shown()).toEqual([])
+  expect(await texts(ui)).not.toContain('no files Claude touched yet')
+  await ui.input({ key: 'q', text: '', kind: 'change' })
+  await clock.settle()
+  await ui.press({ key: 'up' })
+  await clock.settle()
+  expect(await under('/home/k')()).toEqual(['proj'])
+  await ui.press({ key: 'cwd' })
+  await clock.settle()
+  expect(await shown()).toEqual(['src', 'a.ts'])
+  await ui.press({ key: 'touched' })
+  await clock.settle()
+  expect(await shown()).toEqual(['docs', 'src', 'a.ts', 'b.ts'])
+  await ui.unmount()
+})
+
+test('touched only from the setting on the desktop: the pane starts filtered, a read does not count when Claude activity is writes, an edit shows the file with its folder, and /clear empties the list', { timeoutMs: 20_000, options: { touched: 'on', activity: 'writes' } }, async ($, on) => {
+  const root = '/Users/k/proj'
+  const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['src', 'dir'], ['a.ts', 'file'], ['b.ts', 'file']], [`${root}/src`]: [['x.ts', 'file'], ['y.ts', 'file']] } }, [])
+  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  const ui = await mountPane($, clock, root, 'desktop')
+  expect(deskRows(await ui.drawn())).toEqual([])
+  expect(await texts(ui)).toContain('no files Claude touched yet')
+  await $.tool.call({ tool: 'Read', file_path: `${root}/a.ts` })
+  await clock.settle()
+  expect(deskRows(await ui.drawn())).toEqual([])
+  await $.tool.call({ tool: 'Edit', file_path: `${root}/src/x.ts`, old_string: 'a', new_string: 'b' })
+  await clock.settle()
+  expect(deskRows(await ui.drawn())).toEqual([`${root}/src`, `${root}/src/x.ts`])
+  expect(await texts(ui)).not.toContain('no files Claude touched yet')
+  await tap(ui, 'touched')
+  await clock.settle()
+  expect(deskRows(await ui.drawn())).toEqual([`${root}/src`, `${root}/src/x.ts`, `${root}/src/y.ts`, `${root}/a.ts`, `${root}/b.ts`])
+  await tap(ui, 'touched')
+  await clock.settle()
+  await $.session.end({ reason: 'clear', sessionId: 'test-session', resume: { id: 'test-session' } })
+  await clock.advance(10)
+  await clock.settle()
+  expect(deskRows(await ui.drawn())).toEqual([])
+  expect(await texts(ui)).toContain('no files Claude touched yet')
+  await ui.unmount()
+})
 
 test('follow on: the tree scrolls to the file Claude reads', { timeoutMs: 20_000 }, async ($, on) => {
   const { root, clock, ui, ids } = await scrolledTree($, on)
@@ -3194,7 +3261,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const clock = world(on, ICON_WORLD(root), [])
     const ui = await mountPane($, clock, root, surface)
     const head = async () => JSON.stringify(((await ui.drawn()) as { children: unknown[] }).children[0])
-    const ids = ['up', 'cwd', 'refresh', 'hidden', 'size', 'collapse', 'autocollapse', ...(surface === 'terminal' ? ['split'] : ['shimmer'])]
+    const ids = ['up', 'cwd', 'refresh', 'hidden', 'touched', 'size', 'collapse', 'autocollapse', ...(surface === 'terminal' ? ['split'] : ['shimmer'])]
     for (const id of ids) {
       const before = await texts(ui)
       await ui.pointer({ type: 'enter', x: 0, y: 0, in: `button-${id}` })

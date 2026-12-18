@@ -56,6 +56,8 @@ export type FileTree = {
   flashDim: string[]
   flashOn: boolean
   flashTones: Record<string, string>
+  touched: string[]
+  touchedOnly: boolean
   scroll: number | null
   preview: string
   previewTop: number

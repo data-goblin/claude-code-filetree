@@ -40,7 +40,7 @@ export function specsOf(c: Look & Layout & Grid & Columns) {
     ...(grepNote ? [note(grepNote)] : []),
   ]
   const specs: RowSpec[] = zjump.on ? jumpSpecs : gotoMode.on ? gotoSpecs : grepping ? grepSpecs : desk ? [] : [
-    ...(rows.length === 0 ? [note('empty')] : []),
+    ...(rows.length === 0 ? [note(t.touchedOnly && !t.query.trim() ? 'no files Claude touched yet' : 'empty')] : []),
     ...pinned.map(rowSpec),
     ...(pinned.length > 0 ? [note('  ⋮')] : []),
     ...shown.map(rowSpec),

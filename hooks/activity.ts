@@ -4,7 +4,7 @@ import { settings, ui, flashing, vcs, tree, previewing } from './state'
 import type { EngineInterface } from 'claude-code'
 import { get, patch } from './store'
 import { BRANCH_ROW } from './consts'
-import { ancestorsOf, join, inside, underAny, dirname, posix } from './tree'
+import { ancestorsOf, join, inside, underAny, dirname, posix, isAbsolute } from './tree'
 import { removeTemp, exists } from './util'
 import { settleSizes, staleSizes } from './sizes'
 import { changedInRepo, changedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
@@ -21,6 +21,7 @@ const FIND_LIMIT = 200
 const STALE_LIMIT = 2_000
 const READ_REVEAL_LIMIT = 12
 const COLLAPSE_MS = 10_000
+const TOUCHED_LIMIT = 5_000
 let scanning: Promise<void> | null = null
 let scanJobs: Job[] = []
 
@@ -31,9 +32,17 @@ function keepTop(cur: FileTree, expanded: string[]): Partial<FileTree> {
   return at < 0 ? {} : { scroll: at }
 }
 
+async function noteTouched($: EngineInterface, paths: string[]): Promise<void> {
+  const have = new Set((await get($)).touched)
+  const add = [...new Set(paths.map(posix))].filter(p => p !== BRANCH_ROW && isAbsolute(p) && !have.has(p))
+  if (!add.length) return
+  await patch($, cur => ({ touched: [...cur.touched, ...add].slice(-TOUCHED_LIMIT) }))
+}
+
 async function flash($: EngineInterface, tones: Record<string, string>): Promise<void> {
   const unique = Object.keys(tones)
   if (unique.length === 0) return
+  await noteTouched($, unique)
   const mine = ++flashing.generation
   const root = (await get($)).root
   flashing.blink?.cancel()
@@ -181,6 +190,7 @@ export async function touched($: EngineInterface, paths: string[], tone: string,
   if (tone !== 'purple') dropPreviews(paths)
   if (tone !== 'purple') markStale($, paths)
   if (tone !== 'purple') staleGrep($)
+  if (show) await noteTouched($, paths)
   if (await followCwd($)) return
   const t = await get($)
   if (!t.root) return

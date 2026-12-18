@@ -8,7 +8,7 @@ import { settings, machine, flashing } from './state'
 import { get, patch } from './store'
 import { armCollapse, autoCollapseOn } from './activity'
 
-export type ButtonName = 'shimmer' | 'hidden' | 'column' | 'collapse'
+export type ButtonName = 'shimmer' | 'hidden' | 'touched' | 'column' | 'collapse'
 
 type Button = {
   values: readonly string[]
@@ -64,6 +64,17 @@ export const BUTTONS: Record<ButtonName, Button> = {
     live: v => ({ showHidden: v !== 'hide' }),
     next: was => (was === 'show' ? 'hide' : 'show'),
     stays: v => `Hidden files stay ${v === 'show' ? 'shown' : 'hidden'}`,
+  },
+  touched: {
+    values: ['off', 'on'],
+    fallback: 'off',
+    read: t => (t.touchedOnly ? 'on' : 'off'),
+    write: v => {
+      settings.touchedOnlyDefault = v === 'on'
+    },
+    live: v => ({ touchedOnly: v === 'on' }),
+    next: was => (was === 'on' ? 'off' : 'on'),
+    stays: v => `Touched only stays ${v}`,
   },
   column: {
     values: ['date', 'age', 'size', 'loc', 'files'],
