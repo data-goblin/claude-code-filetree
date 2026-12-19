@@ -691,6 +691,30 @@ test('touched only from the setting on the desktop: the pane starts filtered, a 
   await ui.unmount()
 })
 
+test('touched only: a search submitted with Enter lands on a touched hit, never on a hidden file that matched too', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const root = '/home/k/proj'
+  const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, status: '## main\0', numstat: '', dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.ts', 'file'], ['b.ts', 'file']] } }, [])
+  const ui = await mountPane($, clock, root, 'terminal')
+  const ids = async () => treeRows(await ui.drawn()).rows.map(r => r.id).filter(Boolean)
+  await $.tool.call({ tool: 'Read', file_path: `${root}/src/b.ts` })
+  await clock.settle()
+  await ui.press({ key: 'touched' })
+  await clock.settle()
+  expect(await ids()).toEqual([`${root}/src`, `${root}/src/b.ts`])
+  await ui.input({ key: 'q', text: '.ts', kind: 'change' })
+  await clock.settle()
+  expect(await ids()).toEqual([`${root}/src`, `${root}/src/b.ts`])
+  await ui.input({ key: 'q', text: '.ts', kind: 'submit' })
+  await clock.settle()
+  expect(await ids()).toContain(`${root}/src/b.ts`)
+  expect(await ids()).not.toContain(`${root}/src/a.ts`)
+  expect(treeRows(await ui.drawn()).active).toBe(`${root}/src/b.ts`)
+  const sent = JSON.stringify(await $.prompt.submit({ text: 'what is this?', wait: false, origin: { kind: 'composer' } }))
+  expect(sent).toContain(`refers to it: ${root}/src/b.ts`)
+  expect(sent).not.toContain(`${root}/src/a.ts`)
+  await ui.unmount()
+})
+
 test('follow on: the tree scrolls to the file Claude reads', { timeoutMs: 20_000 }, async ($, on) => {
   const { root, clock, ui, ids } = await scrolledTree($, on)
   await $.tool.call({ tool: 'Read', file_path: `${root}/f55.txt` })
