@@ -118,7 +118,9 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
     const changed = [...found.hits, ...found.gone]
     if (!fresh.top && since.os === 'win32') await staleSizes($)
     else await settleSizes($, changed.slice(0, STALE_LIMIT))
-    const hits = found.hits.filter(x => inside(t.root, x) && !underAny(x, ignored, t.root) && !isIgnored(t.root, x)).slice(0, FIND_LIMIT)
+    const within = found.hits.filter(x => inside(t.root, x) && !underAny(x, ignored, t.root) && !isIgnored(t.root, x))
+    if (settings.showWrites) await noteTouched($, within)
+    const hits = within.slice(0, FIND_LIMIT)
     await revealPaths($, hits)
     const loaded = await get($)
     const dirs = [...new Set([loaded.root, ...openDirs(loaded), ...hits.map(dirname), ...found.gone.map(dirname)])].filter(d => inside(loaded.root, d))
@@ -135,21 +137,22 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
   }
   if (settings.showReads) {
     const found: string[] = []
-    for (const r of reads) {
-      if (found.length >= READ_REVEAL_LIMIT) break
-      if (r !== t.root && inside(t.root, r) && !underAny(r, ignored, t.root) && !isIgnored(t.root, r) && (await exists($, r))) found.push(r)
-    }
-    if (found.length) {
-      await revealPaths($, found)
+    for (const r of reads) if (r !== t.root && inside(t.root, r) && !underAny(r, ignored, t.root) && !isIgnored(t.root, r) && (await exists($, r))) found.push(r)
+    await noteTouched($, found)
+    const revealed = found.slice(0, READ_REVEAL_LIMIT)
+    if (revealed.length) {
+      await revealPaths($, revealed)
       const shown = new Set((await get($)).nodes.map(n => n.id))
-      for (const r of found) if (shown.has(r) && !tones[r]) tones[r] = 'purple'
+      for (const r of revealed) if (shown.has(r) && !tones[r]) tones[r] = 'purple'
     }
   }
   if (settings.showWrites && actions.length) {
     const final = await get($)
     const committed = actions.some(a => a.verb === 'commit')
     if ((committed || actions.some(a => a.verb === 'add')) && final.top) {
-      const paths = (await gitPaths($, final.root, final.prefix, committed)).filter(x => !underAny(x, ignored, final.root) && !isIgnored(final.root, x)).slice(0, READ_REVEAL_LIMIT)
+      const all = (await gitPaths($, final.root, final.prefix, committed)).filter(x => !underAny(x, ignored, final.root) && !isIgnored(final.root, x))
+      await noteTouched($, all)
+      const paths = all.slice(0, READ_REVEAL_LIMIT)
       await revealPaths($, paths)
       const shown = new Set((await get($)).nodes.map(n => n.id))
       for (const x of paths) if (shown.has(x)) tones[x] = 'green'

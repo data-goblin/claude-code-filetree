@@ -2296,6 +2296,32 @@ test('the ignore setting applies before the reveal cap on a commit and on a Grep
   await ui.unmount()
 })
 
+test('touched only: every file a commit or a Bash read lists counts past the reveal cap, and stays once the shimmer ends', { timeoutMs: 20_000, options: { ignore: '.cache', glyphs: 'plain' } }, async ($, on) => {
+  const root = '/home/k/proj'
+  const names = Array.from({ length: 13 }, (_, i) => `k${String(i).padStart(2, '0')}.ts`)
+  const files = names.map((n): [string, 'file'] => [n, 'file'])
+  const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['.cache', 'dir'], ['lib', 'dir'], ['src', 'dir']], [`${root}/lib`]: files, [`${root}/src`]: files }, status: '## main\0', numstat: '', heads: ['abc1234def0', 'fed4321cba9'], diffTree: [...cached(12), ...names.map(n => `src/${n}`)] }
+  const clock = world(on, w, [])
+  const ui = await mountPane($, clock, root, 'terminal')
+  const ids = async () => treeRows(await ui.drawn()).rows.map(r => r.id).filter(Boolean)
+  await ui.press({ key: 'touched' })
+  await clock.settle()
+  expect(await ids()).toEqual([])
+  await $.tool.call({ tool: 'Bash', command: 'git commit -m real' })
+  await clock.settle()
+  expect(await texts(ui)).toContain(shimmer('k00.ts', 'green'))
+  await clock.advance(5_000)
+  await clock.settle()
+  expect(await texts(ui)).not.toContain(shimmer('k00.ts', 'green'))
+  expect(await ids()).toEqual([`${root}/src`, ...names.map(n => `${root}/src/${n}`)])
+  await $.tool.call({ tool: 'Bash', command: `cat ${names.map(n => `lib/${n}`).join(' ')}` })
+  await clock.settle()
+  await clock.advance(5_000)
+  await clock.settle()
+  expect((await ids()).filter(id => id.startsWith(`${root}/lib`))).toEqual([`${root}/lib`, ...names.map(n => `${root}/lib/${n}`)])
+  await ui.unmount()
+})
+
 test('/filetree on a tree hidden behind another tab brings it forward instead of closing it', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/proj'
