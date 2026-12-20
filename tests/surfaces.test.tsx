@@ -4850,6 +4850,60 @@ test('open content search results refresh after Claude writes a file', { timeout
   await ui.unmount()
 })
 
+test('touched only: content search shows only hits in touched files, a Read brings its hits in without retyping, and the funnel off brings the rest back', { timeoutMs: 20_000 }, async ($, on) => {
+  const root = '/home/k/proj'
+  const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, status: '## main\0', numstat: '', dirs: { [root]: [['a.ts', 'file'], ['b.ts', 'file']] }, grep: 'a.ts\x001\x00needle\nb.ts\x004\x00needle again\n' }, [])
+  const ui = await mountPane($, clock, root, 'terminal')
+  const ids = async () => treeRows(await ui.drawn()).rows.map(r => r.id)
+  const settled = async () => {
+    await clock.settle()
+    await clock.advance(200)
+    await clock.settle()
+  }
+  await $.tool.call({ tool: 'Read', file_path: `${root}/a.ts` })
+  await clock.settle()
+  await ui.press({ key: 'touched' })
+  await clock.settle()
+  await ui.post({ key: 'q' }, { in: 'rows' })
+  await ui.input({ key: 'q', text: 'needle', kind: 'change' })
+  await settled()
+  expect(await ids()).toEqual([`grep:0:${root}/a.ts`, `grep:1:${root}/a.ts`])
+  await $.tool.call({ tool: 'Read', file_path: `${root}/b.ts` })
+  await settled()
+  expect(await ids()).toEqual([`grep:0:${root}/a.ts`, `grep:1:${root}/a.ts`, `grep:0:${root}/b.ts`, `grep:4:${root}/b.ts`])
+  await ui.press({ key: 'touched' })
+  await settled()
+  expect(await ids()).toEqual([`grep:0:${root}/a.ts`, `grep:1:${root}/a.ts`, `grep:0:${root}/b.ts`, `grep:4:${root}/b.ts`])
+  await ui.unmount()
+})
+
+test('touched only on the desktop: content search rows follow the touched set as Claude reads and the funnel flips', { timeoutMs: 20_000 }, async ($, on) => {
+  const root = '/Users/k/proj'
+  const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: root, status: '## main\0', numstat: '', dirs: { [root]: [['a.ts', 'file'], ['b.ts', 'file']] }, grep: 'a.ts\x001\x00needle\nb.ts\x004\x00needle again\n' }, [])
+  const ui = await mountPane($, clock, root, 'desktop')
+  const grepRows = async () => every(await ui.drawn(), n => keyOf(n).startsWith('grep-row:')).map(n => keyOf(n).slice('grep-row:'.length))
+  const settled = async () => {
+    await clock.settle()
+    await clock.advance(200)
+    await clock.settle()
+  }
+  await $.tool.call({ tool: 'Read', file_path: `${root}/a.ts` })
+  await clock.settle()
+  await tap(ui, 'touched')
+  await clock.settle()
+  await ui.post({ key: 'q' }, { in: `hit:${root}/a.ts` })
+  await ui.input({ key: 'q', text: 'needle', kind: 'change' })
+  await settled()
+  expect(await grepRows()).toEqual([`grep:0:${root}/a.ts`, `grep:1:${root}/a.ts`])
+  await $.tool.call({ tool: 'Read', file_path: `${root}/b.ts` })
+  await settled()
+  expect(await grepRows()).toEqual([`grep:0:${root}/a.ts`, `grep:1:${root}/a.ts`, `grep:0:${root}/b.ts`, `grep:4:${root}/b.ts`])
+  await tap(ui, 'touched')
+  await settled()
+  expect(await grepRows()).toEqual([`grep:0:${root}/a.ts`, `grep:1:${root}/a.ts`, `grep:0:${root}/b.ts`, `grep:4:${root}/b.ts`])
+  await ui.unmount()
+})
+
 const KEYS_FILE = '/home/k/.claude/keybindings.json'
 const keysRun = { command: 'filetree', args: 'keys', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } } satisfies CommandRunInput
 
