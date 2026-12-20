@@ -36,6 +36,7 @@ type Settings = {
   showWrites: boolean
   shimmerOn: boolean
   showHiddenDefault: boolean
+  touchedOnlyDefault: boolean
   columnDefault: Column
   showAge: boolean
   ageStyle: AgeStyle
@@ -74,6 +75,7 @@ export const settings: Settings = {
   showWrites: true,
   shimmerOn: true,
   showHiddenDefault: true,
+  touchedOnlyDefault: false,
   columnDefault: 'date',
   showAge: false,
   ageStyle: 'short',

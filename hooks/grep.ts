@@ -33,7 +33,8 @@ export function grepOn(t: FileTree): boolean {
 }
 
 export function grepKey(t: FileTree): string {
-  return JSON.stringify([t.root, t.top, t.query.trim(), Boolean(t.searchCase), Boolean(t.searchRegex), t.searchScope, t.showHidden])
+  const last = t.touched[t.touched.length - 1] ?? ''
+  return JSON.stringify([t.root, t.top, t.query.trim(), Boolean(t.searchCase), Boolean(t.searchRegex), t.searchScope, t.showHidden, Boolean(t.touchedOnly), ...(t.touchedOnly ? [t.touched.length, last] : [])])
 }
 
 export function grepId(h: GrepHit): string {
@@ -121,6 +122,7 @@ async function grepSpawn($: EngineInterface, t: FileTree, q: string, mine: numbe
   let costly = false
   let rest = ''
   let err = ''
+  const touched = t.touchedOnly ? new Set(t.touched) : null
   const take = (line: string) => {
     if (costly) return
     const cut = line.indexOf('\0')
@@ -129,6 +131,7 @@ async function grepSpawn($: EngineInterface, t: FileTree, q: string, mine: numbe
     const raw = posix(line.slice(0, cut))
     const path = isAbsolute(raw) ? raw : join(t.root, raw.replace(/^\.[/]/, ''))
     if (isIgnored(t.root, path) || (!t.showHidden && relative(t.root, path).split('/').some(x => x.startsWith('.')))) return
+    if (touched && !touched.has(path)) return
     const body = m[2] ?? ''
     if (fits && !(exact && body.length > GREP_LINE)) {
       const from = Date.now()

@@ -125,7 +125,7 @@ export function deskRowsOf(c: Look & Layout & Grid & Columns & Specs) {
 type DeskRows = ReturnType<typeof deskRowsOf>
 
 export function deskTree(c: Look & Layout & Columns & Specs & DeskRows) {
-  const { Box, Text, Client, Svg, mutedText, accentInk, theme, tint, deskSel, deskHover, jumpSel, rows, shown, grepping, metricSpan, metricLabel, jumpWhen, deskGrep, deskGrepNote, grepRow, deskRow, deskParts, deskStart, deskShimmer } = c
+  const { t, Box, Text, Client, Svg, mutedText, accentInk, theme, tint, deskSel, deskHover, jumpSel, rows, shown, grepping, metricSpan, metricLabel, jumpWhen, deskGrep, deskGrepNote, grepRow, deskRow, deskParts, deskStart, deskShimmer } = c
   if (grepping) return (
     <Box key="grep-list" flexDirection="column">
       {deskGrep.map((g, k) => grepRow(g, k))}
@@ -196,7 +196,7 @@ export function deskTree(c: Look & Layout & Columns & Specs & DeskRows) {
       )}
     </Box>
   )
-  const out: RenderElement[] = rows.length === 0 ? [<Text key="empty" {...mutedText}>empty</Text>] : []
+  const out: RenderElement[] = rows.length === 0 ? [<Text key="empty" {...mutedText}>{t.touchedOnly && !t.query.trim() ? 'no files Claude touched yet' : 'empty'}</Text>] : []
   for (const p of deskParts) out.push(deskRow(p, deskShimmer))
   if (deskStart > 0) out.unshift(<Text key="above" {...mutedText}>{`  … ${deskStart} rows above, collapse folders or use search`}</Text>)
   const below = shown.length - deskStart - deskParts.length

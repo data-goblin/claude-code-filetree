@@ -41,7 +41,13 @@ export async function search($: EngineInterface, query: string): Promise<string[
   if (!match) return []
   const hits: string[] = []
   const scope = t.searchScope ? `${t.searchScope.replace(/\/$/, '')}/` : ''
-  for (let i = 0; i < index.rel.length && hits.length < SEARCH_REVEAL_LIMIT; i++) if ((!scope || (index.paths[i] ?? '').startsWith(scope)) && match(index.rel[i] ?? '')) hits.push(index.paths[i] ?? '')
+  const touched = t.touchedOnly ? new Set(t.touched) : null
+  for (let i = 0; i < index.rel.length && hits.length < SEARCH_REVEAL_LIMIT; i++) {
+    const path = index.paths[i] ?? ''
+    if (scope && !path.startsWith(scope)) continue
+    if (touched && !touched.has(path)) continue
+    if (match(index.rel[i] ?? '')) hits.push(path)
+  }
   if ((await get($)).query !== query) return []
   if (match.partial) void $.ui.toast(`regex search stopped after ${hits.length} match${hits.length === 1 ? '' : 'es'}; the pattern is too slow to check every path`)
   await revealPaths($, hits)
