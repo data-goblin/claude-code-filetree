@@ -47,6 +47,8 @@ export function emptyTree(root: string): FileTree {
     flashDim: [],
     flashOn: false,
     flashTones: {},
+    touched: [],
+    touchedOnly: false,
     scroll: null,
     preview: '',
     previewTop: 0,
@@ -353,11 +355,18 @@ export function visibleRows(t: FileTree, order?: (a: FileNode, b: FileNode) => n
   if (order) for (const list of kids.values()) list.sort((a, b) => Number(b.kind === 'dir') - Number(a.kind === 'dir') || order(a, b))
   const scope = t.searchScope ? `${t.searchScope.replace(/\/$/, '')}/` : ''
   const match = t.searchContent ? null : matcher(t.query, Boolean(t.searchCase), Boolean(t.searchRegex))
+  const touched = t.touchedOnly ? new Set(t.touched) : null
+  let only: Set<string> | null = null
+  if (touched) {
+    only = new Set(touched)
+    for (const p of touched) for (const a of ancestorsOf(p, t.root)) only.add(a)
+  }
   let keep: Set<string> | null = null
   if (match) {
     keep = new Set()
     for (const n of t.nodes) {
       if (scope && !n.id.startsWith(scope)) continue
+      if (touched && !touched.has(n.id)) continue
       if (!match(relative(t.root, n.id))) continue
       keep.add(n.id)
       for (const a of ancestorsOf(n.id, t.root)) keep.add(a)
@@ -368,6 +377,7 @@ export function visibleRows(t: FileTree, order?: (a: FileNode, b: FileNode) => n
   const walk = (dir: string, depth: number) => {
     for (const n of kids.get(dir) ?? []) {
       if (keep && !keep.has(n.id)) continue
+      if (only && !only.has(n.id)) continue
       const isOpen = n.kind === 'dir' && (keep ? kids.has(n.id) : open.has(n.id))
       rows.push({ node: n, depth, open: isOpen })
       if (isOpen) walk(n.id, depth + 1)

@@ -22,8 +22,8 @@ const SHIMMER = Object.fromEntries(Object.entries(TONES).map(([k, v]) => [k, { b
 const LIGHT_SHIMMER = Object.fromEntries(Object.entries(LIGHT_TONES).map(([k, v]) => [k, { bright: v.bright, dim: v.dim }]))
 const THEME_SHIMMER = Object.fromEntries(Object.entries(THEME_TONES).map(([k, v]) => [k, { bright: v.bright, dim: v.dim }]))
 export const DESK_ICON_COLS = 3
-const TOGGLES = ['cwd', 'hidden', 'size', 'split', 'autocollapse', 'shimmer']
-export const WORDS: Record<string, string> = { up: 'up', cwd: 'cwd', refresh: 'sync', hidden: 'dots', size: 'size', collapse: 'fold', autocollapse: 'auto', split: 'split', unselect: 'clear' }
+const TOGGLES = ['cwd', 'hidden', 'touched', 'size', 'split', 'autocollapse', 'shimmer']
+export const WORDS: Record<string, string> = { up: 'up', cwd: 'cwd', refresh: 'sync', hidden: 'dots', touched: 'touched', size: 'size', collapse: 'fold', autocollapse: 'auto', split: 'split', unselect: 'clear' }
 
 export async function lookOf($: EngineInterface, e: PaneEvent) {
   const unicode = settings.glyphSetting === 'plain' || settings.glyphSetting === 'text' || (settings.glyphSetting === 'auto' && (machine.noNerd || e.surface === 'desktop'))

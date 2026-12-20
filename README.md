@@ -6,7 +6,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.347-D97757?logo=claude&logoColor=fff" alt="Claude Code 2.1.347 or newer">
-  <img src="https://img.shields.io/badge/version-0.14.0-blue" alt="Version">
+  <img src="https://img.shields.io/badge/version-0.15.0-blue" alt="Version">
   <img src="https://img.shields.io/badge/type-mod-6f42c1" alt="Claude Code mod">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
 </p>
@@ -73,6 +73,7 @@ An install fails with `Unrecognized key: "options"` on Claude Code older than 2.
 - Git and GitHub commands Claude runs show as a status line ([git](docs/git.md))
 - Claude's reads, writes and commits shimmer in the tree, and auto-collapse closes the folders it opened ([activity](docs/activity.md))
 - The Activity shimmer setting turns the shimmer off in every session; the Clawd button in the Desktop app header flips it ([activity](docs/activity.md))
+- Touched only hides every file Claude has not read, written or committed this session, so the tree shows just the files in play ([activity](docs/activity.md))
 - File references with a line in Claude's replies become links to that line ([activity](docs/activity.md))
 - Follow work moves the session to the repo Claude writes in: two or more writes there move it, reads alone never do ([activity](docs/activity.md))
 - IDE-style multi-select; the shaded rows go to Claude as context: the selected row, or up to 100 marked rows ([context](docs/context.md)):
@@ -98,12 +99,13 @@ An install fails with `Unrecognized key: "options"` on Claude Code older than 2.
 
 ## Settings
 
-All settings are in `/config` under filetree, each with its own description there. The header buttons for hidden files, the right column, auto-collapse and the Desktop shimmer save their settings, so every session follows the last choice you made.
+All settings are in `/config` under filetree, each with its own description there. The header buttons for hidden files, touched only, the right column, auto-collapse and the Desktop shimmer save their settings, so every session follows the last choice you made.
 
 ```yaml
 Claude activity:  reads and writes | writes | reads | none
 Activity shimmer: on | off
 Hidden files:     show | hide
+Touched only:     off | on
 Follow Claude:    on | off
 Jump moves Claude: tree and Claude | tree
 Right-click copies: relative | absolute

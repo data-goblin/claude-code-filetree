@@ -28,6 +28,7 @@ export function toolbarOf(c: Look & Layout) {
     { id: 'up', label: unicode ? '↑' : '\u{f19f3}', dim: true, hint: 'parent folder', icon: 'folder-up-line' as const },
     { id: 'cwd', label: unicode ? '⌂' : '\u{eb46}', dim: tree.mode !== 'cwd', hint: 'go to cwd', icon: 'root-folder' as const },
     { id: 'hidden', label: unicode ? (t.showHidden ? '⊙' : '○') : t.showHidden ? '\u{ea70}' : '\u{eae7}', dim: !t.showHidden, hint: t.showHidden ? 'hide hidden files' : 'show hidden files', icon: t.showHidden ? ('eye' as const) : ('eye-off' as const) },
+    { id: 'touched', label: unicode ? (t.touchedOnly ? '◆' : '◇') : t.touchedOnly ? '\u{eb83}' : '\u{eaf1}', dim: !t.touchedOnly, hint: t.touchedOnly ? 'show every file' : 'show only the files Claude touched', icon: 'filter' as const },
     { id: 'size', label: unicode ? '◫' : '\u{ea90}', dim: t.column === 'date', hint: t.column === 'date' ? (settings.showAge ? 'show sizes' : 'show ages') : t.column === 'size' ? 'show lines of code' : t.column === 'loc' ? 'show file counts' : 'show dates', icon: 'columns' as const },
     { id: 'collapse', label: unicode ? '⊟' : '\u{eac5}', dim: true, hint: t.expanded.length ? 'collapse all' : 'expand all', icon: t.expanded.length ? 'square-minus' as const : 'square-plus' as const },
     { id: 'autocollapse', label: unicode ? '◷' : '\u{ea82}', dim: !autoCollapseOn(), hint: 'auto-collapse opened folders', icon: 'folder-minus' as const },
@@ -43,7 +44,7 @@ export function toolbarOf(c: Look & Layout) {
   const toolRoom = e.props.bodyColumns - header.length - 4
   const toolWidth = (list: typeof buttons, gap: number) => list.reduce((w, b) => w + (desk ? DESK_ICON_COLS : [...b.label].length), 0) + gap * Math.max(0, list.length - 1) + 1
   let toolButtons = buttons
-  for (const drop of ['autocollapse', 'size', 'collapse', 'shimmer', 'refresh']) {
+  for (const drop of ['autocollapse', 'touched', 'size', 'collapse', 'shimmer', 'refresh']) {
     if (toolWidth(toolButtons, 1) <= toolRoom) break
     toolButtons = toolButtons.filter(b => b.id !== drop)
   }
