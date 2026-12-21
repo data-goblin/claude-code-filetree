@@ -225,6 +225,7 @@ export const register: Register = (on, options: FiletreeOptions) => {
 
   on('session.end', async ($, e, next) => {
     tree.cached = null
+    tree.session += 1
     guarding.guards = {}
     guarding.guardsLoaded = null
     tree.watcher?.stop()

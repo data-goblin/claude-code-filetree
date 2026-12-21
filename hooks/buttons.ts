@@ -7,6 +7,7 @@ import type { FiletreeOptions } from '../types/options'
 import { settings, machine, flashing } from './state'
 import { get, patch } from './store'
 import { armCollapse, autoCollapseOn } from './activity'
+import { search } from './search'
 
 export type ButtonName = 'shimmer' | 'hidden' | 'touched' | 'column' | 'collapse'
 
@@ -124,6 +125,10 @@ async function apply($: EngineInterface, name: ButtonName, value: string): Promi
   else void $.ui.invalidate('ui.render')
   if (name === 'column') syncAgeTick($)
   if (name === 'collapse') await settleCollapse($)
+  if (name === 'touched') {
+    const t = await get($)
+    if (t.query.trim() && !t.searchContent) await search($, t.query)
+  }
 }
 
 async function save($: EngineInterface, name: ButtonName, value: string): Promise<string> {
