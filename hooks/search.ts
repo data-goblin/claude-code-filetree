@@ -41,7 +41,8 @@ export async function search($: EngineInterface, query: string): Promise<string[
   if (!match) return []
   const hits: string[] = []
   const scope = t.searchScope ? `${t.searchScope.replace(/\/$/, '')}/` : ''
-  const touched = t.touchedOnly ? new Set(t.touched) : null
+  const now = await get($)
+  const touched = now.touchedOnly ? new Set(now.touched) : null
   for (let i = 0; i < index.rel.length && hits.length < SEARCH_REVEAL_LIMIT; i++) {
     const path = index.paths[i] ?? ''
     if (scope && !path.startsWith(scope)) continue
@@ -76,10 +77,12 @@ export async function jump($: EngineInterface, query: string, surface?: RenderSu
     if (hit) await openHit($, hit, surface)
     return
   }
-  const hits = (await search($, query)).slice(0, 10)
-  const to = hits[0]
-  if (to) anchorAt(to)
+  const found = (await search($, query)).slice(0, 10)
   await patch($, cur => {
+    const touched = cur.touchedOnly ? new Set(cur.touched) : null
+    const hits = touched ? found.filter(p => touched.has(p)) : found
+    const to = hits[0]
+    if (to) anchorAt(to)
     const open = new Set(cur.expanded)
     for (const p of hits) for (const a of ancestorsOf(p, cur.root)) open.add(a)
     return { query: '', expanded: [...open], ...(to ? { cursor: to, selected: to } : {}), scroll: null }

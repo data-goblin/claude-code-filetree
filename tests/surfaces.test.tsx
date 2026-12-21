@@ -715,6 +715,82 @@ test('touched only: a search submitted with Enter lands on a touched hit, never 
   await ui.unmount()
 })
 
+test('touched only: the funnel turned on while a submitted search waits for the file index still lands on a touched file', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const root = '/home/k/proj'
+  const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.ts', 'file'], ['b.ts', 'file']] }, find: `${root}/src/a.ts\0${root}/src/b.ts\0`, findDelayMs: 200 }
+  const clock = world(on, w, [])
+  const ui = await mountPane($, clock, root, 'terminal')
+  const ids = async () => treeRows(await ui.drawn()).rows.map(r => r.id).filter(Boolean)
+  await $.tool.call({ tool: 'Read', file_path: `${root}/src/b.ts` })
+  await clock.settle()
+  const submitted = ui.input({ key: 'q', text: '.ts', kind: 'submit' })
+  await ui.press({ key: 'touched' })
+  await submitted
+  await new Promise(r => setTimeout(r, 300))
+  await clock.settle()
+  expect(await ids()).toEqual([`${root}/src`, `${root}/src/b.ts`])
+  expect(treeRows(await ui.drawn()).active).toBe(`${root}/src/b.ts`)
+  await ui.unmount()
+})
+
+test('touched only: turning the funnel off reruns the open filename search, so matches in folders that were never loaded come back', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const root = '/home/k/proj'
+  const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['other', 'dir'], ['src', 'dir']], [`${root}/other`]: [['b.ts', 'file']], [`${root}/src`]: [['a.ts', 'file']] }, find: `${root}/other/b.ts\0${root}/src/a.ts\0` }
+  const clock = world(on, w, [])
+  const ui = await mountPane($, clock, root, 'terminal')
+  const ids = async () => treeRows(await ui.drawn()).rows.map(r => r.id).filter(Boolean)
+  await $.tool.call({ tool: 'Read', file_path: `${root}/src/a.ts` })
+  await clock.settle()
+  await ui.press({ key: 'touched' })
+  await clock.settle()
+  await ui.input({ key: 'q', text: '.ts', kind: 'change' })
+  await clock.settle()
+  expect(await ids()).toEqual([`${root}/src`, `${root}/src/a.ts`])
+  await ui.press({ key: 'touched' })
+  await clock.settle()
+  expect(await ids()).toEqual([`${root}/other`, `${root}/other/b.ts`, `${root}/src`, `${root}/src/a.ts`])
+  await ui.unmount()
+})
+
+test('touched only: a Read still listing its folder when /clear runs does not put its file in the new session', { timeoutMs: 20_000, options: { touched: 'on', glyphs: 'plain' } }, async ($, on) => {
+  const root = '/home/k/proj'
+  const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['deep', 'dir']], [`${root}/src/deep`]: [['x.ts', 'file']] }, delays: {} }
+  const clock = world(on, w, [])
+  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  const ui = await mountPane($, clock, root, 'terminal')
+  w.delays = { [`${root}/src/deep`]: [1_000] }
+  await $.tool.call({ tool: 'Read', file_path: `${root}/src/deep/x.ts` })
+  await clock.settle()
+  expect(treeRows(await ui.drawn()).rows.map(r => r.id).filter(Boolean)).toEqual([`${root}/src`])
+  await $.session.end({ reason: 'clear', sessionId: 'test-session', resume: { id: 'test-session' } })
+  await clock.advance(10)
+  await clock.settle()
+  await clock.advance(5_000)
+  await clock.settle()
+  expect(treeRows(await ui.drawn()).rows.map(r => r.id).filter(Boolean)).toEqual([])
+  expect(await texts(ui)).toContain('no files Claude touched yet')
+  await ui.unmount()
+})
+
+test('touched only: a tracked file Claude deletes through Bash counts as touched and stays visible as a deleted row', { timeoutMs: 20_000, options: { touched: 'on', glyphs: 'plain' } }, async ($, on) => {
+  const root = '/home/k/proj'
+  const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, status: '## main\0', numstat: '', dirs: { [root]: [['gone.ts', 'file'], ['keep.ts', 'file']] } }
+  w.tool = e => {
+    if (String(e.tool) !== 'Bash') return undefined
+    w.dirs[root] = [['keep.ts', 'file']]
+    w.status = '## main\0 D gone.ts\0'
+    return undefined
+  }
+  const clock = world(on, w, [])
+  const ui = await mountPane($, clock, root, 'terminal')
+  expect(await texts(ui)).toContain('no files Claude touched yet')
+  await $.tool.call({ tool: 'Bash', command: 'rm gone.ts' })
+  await clock.settle()
+  expect(treeRows(await ui.drawn()).rows.map(r => r.id).filter(Boolean)).toEqual([`${root}/gone.ts`])
+  expect(await texts(ui)).not.toContain('no files Claude touched yet')
+  await ui.unmount()
+})
+
 test('follow on: the tree scrolls to the file Claude reads', { timeoutMs: 20_000 }, async ($, on) => {
   const { root, clock, ui, ids } = await scrolledTree($, on)
   await $.tool.call({ tool: 'Read', file_path: `${root}/f55.txt` })

@@ -129,6 +129,7 @@ type Tree = {
   watcher: { key: string; stop: () => void } | null
   searchIndex: { root: string; paths: Promise<Indexed> } | null
   mode: RootMode
+  session: number
 }
 
 export const tree: Tree = {
@@ -137,6 +138,7 @@ export const tree: Tree = {
   watcher: null,
   searchIndex: null,
   mode: 'cwd',
+  session: 0,
 }
 
 type Vcs = {
