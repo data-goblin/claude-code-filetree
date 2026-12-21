@@ -188,10 +188,13 @@ export async function changedSince($: EngineInterface, root: string, since: Sinc
 export async function changedInRepo($: EngineInterface, root: string, since: Since, before: Record<string, Change>, ignored: string[]): Promise<{ hits: string[]; gone: string[] }> {
   if (since.os !== 'win32') return { hits: await changedSince($, root, since, 0, ignored), gone: [] }
   if (vcs.dirty.root !== root) return { hits: [], gone: [] }
-  const entries = Object.entries(vcs.dirty.files)
-  const gone = entries.filter(([p, c]) => c === 'del' && before[p] !== 'del').map(([p]) => p)
-  const live = entries.filter(([, c]) => c !== 'del').map(([p]) => p)
-  return { hits: await newer($, live.filter(p => !isIgnored(root, p)).slice(0, 4_000), since.ms), gone }
+  const live = Object.entries(vcs.dirty.files).filter(([, c]) => c !== 'del').map(([p]) => p)
+  return { hits: await newer($, live.filter(p => !isIgnored(root, p)).slice(0, 4_000), since.ms), gone: deletedSince(root, before) }
+}
+
+export function deletedSince(root: string, before: Record<string, Change>): string[] {
+  if (vcs.dirty.root !== root) return []
+  return Object.entries(vcs.dirty.files).filter(([p, c]) => c === 'del' && before[p] !== 'del').map(([p]) => p)
 }
 
 export type Since = { ms: number; mark: string; os: 'linux' | 'darwin' | 'win32' }
