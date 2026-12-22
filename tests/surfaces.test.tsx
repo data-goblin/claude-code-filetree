@@ -12,6 +12,7 @@ import { compileRegex, compileSpans, toEre } from '../hooks/regex'
 import { fileRefs, markdownSplit } from '../hooks/refs'
 import { DESK, ICONS, selectionOn } from '../hooks/svg'
 import { badPattern, stamp } from '../hooks/tree'
+import { cellWidth } from '../hooks/width'
 
 import { type World, type Ran, opens, registered, spawns, world, mountPane, paneProps, texts, has, kids, propsOf, isRowsProps, rowsProps, treeRows, PNG_1PX, GUARD_WORLD, WORK_WORLD, workSession } from './world'
 
@@ -6074,3 +6075,20 @@ test('Follow work: subagent writes in the current repo still weigh against two e
   expect(ran.some(r => r[0] === 'cd')).toBe(false)
   await ui.unmount()
 })
+
+for (const width of [30, 36, 40, 44, 60]) {
+  test(`terminal: a row with a long name of wide characters fits a pane of ${width} columns, so its indent and icon are never squeezed`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+    const root = '/home/k/proj'
+    const name = '日本語の長いファイル名はここで切り詰められる.md'
+    const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [[name, 'file'], ['README.md', 'file']] }, status: '', numstat: '' }, [])
+    const ui = await mountPane($, clock, root, 'terminal', width)
+    const row = treeRows(await ui.drawn()).rows.find(r => r.id === `${root}/${name}`)
+    const cells = [...(row?.left ?? []), ...(row?.right ?? [])].reduce((n, s) => n + cellWidth(s.t), 0)
+    expect(cells).toBeGreaterThan(0)
+    expect(cells).toBeLessThanOrEqual(width)
+    const text = (row?.left ?? []).map(s => s.t).join('')
+    expect(text).toContain('日本語')
+    expect(text.endsWith('…')).toBe(true)
+    await ui.unmount()
+  })
+}
