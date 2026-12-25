@@ -13,6 +13,9 @@ export type Palette = {
 export const ADD_COLOR = 'ansi256(2)'
 export const DEL_COLOR = 'ansi256(1)'
 export const JUMP_COLOR = 'ansi256(5)'
+export const CLAUDE_TEXT = 'text'
+export const PALE_GROUND_TEXT = 'ansi256(235)'
+export const DARK_GROUND_TEXT = 'ansi256(253)'
 
 const THEME_KEYS = ['fg', 'bg', 'accent', 'muted', 'urgent', 'selection'] as const
 const isThemeKey = (key: string): key is (typeof THEME_KEYS)[number] => THEME_KEYS.some(k => k === key)

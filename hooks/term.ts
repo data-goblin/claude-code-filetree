@@ -46,7 +46,11 @@ export function colorOf(color: string, term: TermColors, light: boolean): Rgb {
   const hex = rgbOf(color)
   if (hex) return hex
   const n = /^ansi256\((\d+)\)$/.exec(color)
-  if (n) return term.palette[Number(n[1])] ?? XTERM[Number(n[1])] ?? [128, 128, 128]
+  if (n) {
+    const index = Number(n[1])
+    const grey = 8 + (index - 232) * 10
+    return term.palette[index] ?? XTERM[index] ?? (index >= 232 && index <= 255 ? [grey, grey, grey] : [128, 128, 128])
+  }
   return term.fg ?? (light ? [32, 32, 32] : [220, 220, 220])
 }
 

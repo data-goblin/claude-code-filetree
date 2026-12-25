@@ -2,6 +2,7 @@ import type { RowSpec } from './rows'
 import type { EngineInterface, RenderSurface } from 'claude-code'
 import { ui } from './state'
 import { PANE } from './consts'
+import { clean } from './util'
 
 export type ShortcutKey = { key: string; label: string; terminal?: true }
 export type ShortcutGroup = { title: string; keys: ShortcutKey[] }
@@ -74,14 +75,14 @@ export function shortcutGroups(desktop: boolean): ShortcutGroup[] {
   return GROUPS.map(g => ({ title: g.title, keys: g.keys.filter(k => !desktop || !k.terminal) })).filter(g => g.keys.length > 0)
 }
 
-export function shortcutRows(accent: string, muted: string): RowSpec[] {
+export function shortcutRows(accent: string, muted: string, fg: string | undefined): RowSpec[] {
   const groups = shortcutGroups(false)
   const width = Math.max(...groups.flatMap(g => g.keys.map(k => k.key.length))) + 2
   const rows: RowSpec[] = [{ id: '', left: [{ t: ' Keyboard shortcuts', b: true, c: accent }], right: [{ t: '? closes ', c: muted }] }]
   for (const g of groups) {
     rows.push({ id: '', left: [{ t: ' ' }], right: [] })
-    rows.push({ id: '', left: [{ t: ` ${g.title}`, b: true }], right: [] })
-    for (const k of g.keys) rows.push({ id: '', left: [{ t: `   ${k.key.padEnd(width)}`, c: accent }, { t: k.label }], right: [] })
+    rows.push({ id: '', left: clean([{ t: ` ${g.title}`, b: true, c: fg }]), right: [] })
+    for (const k of g.keys) rows.push({ id: '', left: clean([{ t: `   ${k.key.padEnd(width)}`, c: accent }, { t: k.label, c: fg }]), right: [] })
   }
   return rows
 }
