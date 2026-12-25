@@ -10,6 +10,7 @@ import { humanSize, age, ageWords, stamp, underAny, dirname, relative, matchSpan
 import { classifyLink } from './links'
 import { CHEVRON_OPEN, CHEVRON_CLOSED, GUARD, isMemory, BRAIN, fileIcon } from './icons'
 import { clean } from './util'
+import { cutCells } from './width'
 
 const NAME_MIN = 10
 export const COLS = ['+', '-', '?', 'M', 'D', 'metric'] as const
@@ -111,7 +112,7 @@ export function gridOf($: EngineInterface, c: Look & Layout & Toolbar) {
     if (isLink && !linking.linkStates.has(n.id)) void classifyLink($, n.id)
     const linkColor = link?.kind === 'broken' || link?.kind === 'circular' ? theme.urgent : link?.kind === 'outside' ? warnColor : theme.muted
     const cols = Math.max(4, width - r.depth * 2 - 6 - tailCells - badge.length - (isLink ? 2 : 0))
-    const name = n.name.length > cols ? n.name.slice(0, cols - 1) + '…' : n.name
+    const name = cutCells(n.name, cols)
     const isCur = n.id === t.cursor
     const caret = n.kind === 'dir' ? (unicode ? (r.open ? '▾' : '▸') : r.open ? CHEVRON_OPEN : CHEVRON_CLOSED) + ' ' : isCur ? '▎ ' : '  '
     const isRepo = n.kind === 'dir' && n.id === t.top

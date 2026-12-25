@@ -1,8 +1,9 @@
 import { LIGHT_TONES, TONES } from '../hooks/git'
 import { GIT_COLOR } from '../hooks/icons'
-import { ADD_COLOR, DEL_COLOR, JUMP_COLOR } from '../hooks/palette'
+import { ADD_COLOR, CLAUDE_TEXT, DARK_GROUND_TEXT, DEL_COLOR, JUMP_COLOR, PALE_GROUND_TEXT } from '../hooks/palette'
 import { DARK_TERMINAL_THEME, DEFAULT_THEME } from '../hooks/tree'
 import { boxLook, ratio, rgbOf } from '../hooks/pixmap'
+import { colorOf } from '../hooks/term'
 import { DESK, DESK_GIT, DESK_GIT_TEXT, selectionOn } from '../hooks/svg'
 import { MATERIAL_ICONS } from '../hooks/material'
 import { DARK_BACKGROUNDS, ICON_MIN, LIGHT_BACKGROUNDS, contrast, deskBackgrounds, iconContrast, iconGrounds, over } from './grounds'
@@ -54,6 +55,20 @@ const owned = PALETTE.filter(([, color]) => !/^ansi256\(\d+\)$/.test(color ?? ''
 for (const [name] of owned) console.log(`FAIL ${name} is a fixed color; defaults must be terminal palette indices or empty for dimColor`)
 failed += owned.length
 console.log(`palette indices: ${PALETTE.map(([n, c]) => `${n}=${c || 'dimColor'}`).join(', ')} (the terminal theme owns these)`)
+if (String(CLAUDE_TEXT) !== 'text') {
+  failed++
+  console.log(`FAIL plain text is ${CLAUDE_TEXT}; it must be the Claude theme key text, which follows the theme that paints the pane`)
+}
+console.log('\nplain text on a background filetree paints itself (a palette bg, or a light custom theme it cannot read)')
+for (const [text, grounds] of [[DARK_GROUND_TEXT, DARK_BACKGROUNDS], [PALE_GROUND_TEXT, { ...LIGHT_BACKGROUNDS, 'ansi256(255)': '#eeeeee' }]] as const) {
+  const color = `#${colorOf(text, { palette: {} }, false).map(v => v.toString(16).padStart(2, '0')).join('')}`
+  for (const [name, bg] of Object.entries(grounds)) {
+    const seen = contrast(color, bg)
+    const ok = seen >= AAA
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(16)} ${text} ${seen.toFixed(2)}:1 (needs ${AAA}:1)`)
+  }
+}
 for (const suite of suites) {
   console.log(`\n${suite.name} palette`)
   for (const c of suite.checks) {

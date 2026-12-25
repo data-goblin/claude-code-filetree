@@ -12,7 +12,8 @@
 
 - Every color the plugin picks itself (a hex value: shimmer tones, treemap fills and labels) passes `bun scripts/contrast.ts`, and the `contrast` workflow runs it on any change under `hooks/`; fix the color, never lower the gate
 - One owner-approved exception: the Desktop mustard for modified files (`DESK_GIT_TEXT` M and T) is checked on every background except the selected row, where no single mustard reaches 3:1 in both light and dark mode
-- Text, git and line-count colors are terminal palette indices and muted text is the engine's `dimColor`, so the user's terminal and Claude themes own them; the script asserts they stay that way and reports their contrast in the known themes without gating on it
+- Accent, git and line-count colors are terminal palette indices and muted text is the engine's `dimColor`, so the user's terminal and Claude themes own them; the script asserts they stay that way and reports their contrast in the known themes without gating on it
+- Plain text in the terminal is never left uncolored: Claude Code paints the pane in its own theme, and uncolored text draws in the terminal's foreground, which is unreadable when one is dark and the other light. Use `theme.fg` or `plainText` from `hooks/look.tsx`: the Claude theme key `text`, or a gated grey on a background filetree paints itself. `Markdown` takes no color, so it draws with `dimColor`. Only with Transparent on does plain text stay uncolored, because the terminal paints the background there
 
 ## Types and lint
 
@@ -40,7 +41,7 @@
 ## Branches
 
 - Two release branches exist at all times, both cut from `main` after each release:
-  - `release/<next patch>`, now `release/0.15.1`: fixes and small changes
+  - `release/<next patch>`, now `release/0.15.2`: fixes and small changes
   - `release/<next minor>.0`, now `release/0.16.0`: new features, new settings and behaviour changes
 - A release branch is named after the version it carries; the version check refuses a `release/*` branch whose `.claude-plugin/plugin.json` says otherwise
 - Target every PR at one of them, never at `main`: a fix or small change goes to the patch branch, anything else to the feature branch; when unsure, the feature branch
