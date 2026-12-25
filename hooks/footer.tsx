@@ -47,7 +47,7 @@ export function footerOf($: EngineInterface, c: Look & Layout & Specs) {
     ...(paging ? [{ key: '[ ]', label: 'page', act: () => void (turnPage($, 1), park()) }] : []),
   ]
   const overlay = ui.shortcutsShown && !zjump.on && !gotoMode.on
-  const keyRows = overlay && !desk ? shortcutRows(theme.accent, theme.muted) : []
+  const keyRows = overlay && !desk ? shortcutRows(theme.accent, theme.muted, theme.fg || undefined) : []
   ui.shortcutsPage = room
   ui.shortcutsMax = Math.max(0, keyRows.length - room)
   ui.shortcutsTop = Math.min(ui.shortcutsTop, ui.shortcutsMax)
