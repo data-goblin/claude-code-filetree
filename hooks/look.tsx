@@ -8,7 +8,7 @@ import { DARK_TERMINAL_THEME, DEFAULT_THEME } from './tree'
 import { LIGHT_TONES, THEME_TONES, TONES } from './git'
 import { DESK_GIT_TEXT, ink, DESK_GIT, DESK, selectionOn, lighten, iconSvg, type IconName, toolSvg } from './svg'
 import { GIT_COLOR } from './icons'
-import { ADD_COLOR, DEL_COLOR } from './palette'
+import { ADD_COLOR, CLAUDE_TEXT, DARK_GROUND_TEXT, DEL_COLOR, PALE_GROUND_TEXT } from './palette'
 import { loadGuards, allGuards } from './guard'
 import { faint, toHex } from './util'
 import { isPale, rgbOf, over } from './pixmap'
@@ -39,7 +39,10 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
   const back = clear ? undefined : rgbOf(settings.palette.theme.bg ?? '')
   const light = back ? isPale(back) : isLight(base)
   const follows = base === 'unknown' && !back
-  const theme: Theme = { ...(e.surface === 'terminal' && !light ? DARK_TERMINAL_THEME : DEFAULT_THEME), ...settings.palette.theme }
+  const fg = e.surface === 'desktop' || clear ? '' : !back && !terminal?.ground ? CLAUDE_TEXT : light ? PALE_GROUND_TEXT : DARK_GROUND_TEXT
+  const theme: Theme = { ...(e.surface === 'terminal' && !light ? DARK_TERMINAL_THEME : DEFAULT_THEME), fg, ...settings.palette.theme }
+  const plainText = e.surface === 'terminal' && theme.fg ? { color: theme.fg } : {}
+  const dimMarkdown = e.surface === 'terminal' && !clear && (!back || (base !== 'unknown' && isLight(base) === light))
   const tones = follows ? THEME_TONES : light ? LIGHT_TONES : TONES
   const mutedText = theme.muted ? { color: theme.muted } : { dimColor: true }
   const gitColors = { ...(desk ? DESK_GIT_TEXT : GIT_COLOR), ...settings.palette.git }
@@ -132,16 +135,16 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
         <Client key={`button-${b.id}`} module="./button.tsx" props={{ id: b.id, label: '', dim: b.dim } satisfies ButtonProps} width="100%" height="100%" />
       </Box>
     </Box>
-  ) : <Client key={`button-${b.id}`} module="./button.tsx" props={{ id: b.id, label: b.label, dim: b.dim, ...(TOGGLES.includes(b.id) ? { color: theme.accent } : b.id === 'outside' ? { color: warnColor } : {}) } satisfies ButtonProps} />
+  ) : <Client key={`button-${b.id}`} module="./button.tsx" props={{ id: b.id, label: b.label, dim: b.dim, ...(TOGGLES.includes(b.id) ? { color: theme.accent } : b.id === 'outside' ? { color: warnColor } : plainText) } satisfies ButtonProps} />
   const hint = (buttons: { id: string; label: string; hint: string; dim: boolean }[], title: number) => {
     const over = buttons.find(b => b.id === ui.hovered)
     const text = over?.hint
     if (!text) return null
-    const tint = over && !over.dim ? accentInk : theme.fg ? ink(theme.fg, 'text') : 'text'
+    const tint = over && !over.dim ? accentInk : !desk ? theme.fg || undefined : theme.fg ? ink(theme.fg, 'text') : 'text'
     const room = e.props.bodyColumns - title - buttons.reduce((w, b) => w + (desk ? DESK_ICON_COLS : b.label.length + 1), 0) - 2
     return text.length <= room ? <Text color={tint} wrap="truncate-end">{`${text} `}</Text> : null
   }
-  return { e, unicode, elements, Box, Text, Button, Input, Client, Svg, desk, Image, t, light, theme, tones, mutedText, gitColors, addColor, delColor, warnColor, guarded, deskDiff, rowColors, accentInk, accentText, mutedInk, dc, tint, ground, searchBg, glow, toggle, deskSel, deskHover, deskCur, deskCursor, jumpSel, button, hint }
+  return { e, unicode, elements, Box, Text, Button, Input, Client, Svg, desk, Image, t, light, theme, tones, mutedText, plainText, dimMarkdown, gitColors, addColor, delColor, warnColor, guarded, deskDiff, rowColors, accentInk, accentText, mutedInk, dc, tint, ground, searchBg, glow, toggle, deskSel, deskHover, deskCur, deskCursor, jumpSel, button, hint }
 }
 
 export type Look = Awaited<ReturnType<typeof lookOf>>

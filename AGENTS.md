@@ -12,7 +12,8 @@
 
 - Every color the plugin picks itself (a hex value: shimmer tones, treemap fills and labels) passes `bun scripts/contrast.ts`, and the `contrast` workflow runs it on any change under `hooks/`; fix the color, never lower the gate
 - One owner-approved exception: the Desktop mustard for modified files (`DESK_GIT_TEXT` M and T) is checked on every background except the selected row, where no single mustard reaches 3:1 in both light and dark mode
-- Text, git and line-count colors are terminal palette indices and muted text is the engine's `dimColor`, so the user's terminal and Claude themes own them; the script asserts they stay that way and reports their contrast in the known themes without gating on it
+- Accent, git and line-count colors are terminal palette indices and muted text is the engine's `dimColor`, so the user's terminal and Claude themes own them; the script asserts they stay that way and reports their contrast in the known themes without gating on it
+- Plain text in the terminal is never left uncolored: Claude Code paints the pane in its own theme, and uncolored text draws in the terminal's foreground, which is unreadable when one is dark and the other light. Use `theme.fg` or `plainText` from `hooks/look.tsx`: the Claude theme key `text`, or a gated grey on a background filetree paints itself. `Markdown` takes no color, so it draws with `dimColor`. Only with Transparent on does plain text stay uncolored, because the terminal paints the background there
 
 ## Types and lint
 

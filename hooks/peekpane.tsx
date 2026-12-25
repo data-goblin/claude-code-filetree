@@ -14,7 +14,7 @@ import type { RowsProps } from './rows'
 const IMAGE_BYTES = 2_097_152
 
 export async function peekPane($: EngineInterface, c: Look & Layout & Columns) {
-  const { e, t, unicode, Box, Text, Button, Client, Image, theme, mutedText, rowColors, splitRows } = c
+  const { e, t, unicode, Box, Text, Button, Client, Image, theme, mutedText, plainText, dimMarkdown, rowColors, splitRows } = c
   if (!splitRows) {
     stopScans()
     return null
@@ -103,16 +103,16 @@ export async function peekPane($: EngineInterface, c: Look & Layout & Columns) {
     const bar = lines.length > previewing.peekRows ? { pos: last ? Math.round((start / last) * (previewing.peekRows - size)) : 0, size, thumb: theme.accent, track: theme.muted } : undefined
     if (!previewing.peeked.text) previewing.overPeek = false
     content = previewing.peeked.text
-      ? <Client key="peek" module="./rows.tsx" props={{ rows: [], active: '', ...rowColors, pointer: machine.pointer, ...(bar ? { bar } : {}), preview: { text: win.text, path: target, startLine: first + win.top + 1, markdown, rows: previewing.peekRows } } satisfies RowsProps} />
+      ? <Client key="peek" module="./rows.tsx" props={{ rows: [], active: '', ...rowColors, pointer: machine.pointer, ...(bar ? { bar } : {}), preview: { text: win.text, path: target, startLine: first + win.top + 1, markdown, ...(dimMarkdown ? { dim: true } : {}), rows: previewing.peekRows } } satisfies RowsProps} />
       : <Text {...mutedText}>{raw?.state === 'pending' ? 'converting…' : previewing.peeked.note || 'empty file'}</Text>
   }
   const title = (
     <Box key="peek-title" flexDirection="row" height={1} overflow="hidden">
       <Box flexShrink={1} flexGrow={1} overflow="hidden">
         {anchor && anchor !== t.root && !target ? (
-          <Button key="map-up" plain label={`${settings.glyphSetting === 'text' ? 'up ' : unicode ? '↑ ' : '\u{eaa1} '}${name}`} onPress={() => void mapUp($, anchor)} />
+          <Button key="map-up" plain label={`${settings.glyphSetting === 'text' ? 'up ' : unicode ? '↑ ' : '\u{eaa1} '}${name}`} onPress={() => void mapUp($, anchor)}><Text {...plainText}>{`${settings.glyphSetting === 'text' ? 'up ' : unicode ? '↑ ' : '\u{eaa1} '}${name}`}</Text></Button>
         ) : (
-          <Text bold wrap="truncate-start">{name}</Text>
+          <Text bold {...plainText} wrap="truncate-start">{name}</Text>
         )}
       </Box>
       {status ? <Box flexShrink={0}><Text {...mutedText}>{` ${status}`}</Text></Box> : null}

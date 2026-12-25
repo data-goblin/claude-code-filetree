@@ -6051,6 +6051,75 @@ for (const [theme, folder] of [['dark', 'ansi256(12)'], ['light', 'ansi256(4)']]
   })
 }
 
+function uncolored(node: unknown, colored = false): string[] {
+  if (typeof node === 'string') return node.trim() && !colored ? [node] : []
+  if (!node || typeof node !== 'object') return []
+  const p = propsOf(node)
+  if (has(p, 'height') && p.height === 0) return []
+  const own = colored || Boolean(has(p, 'color') && p.color) || Boolean(has(p, 'dimColor') && p.dimColor)
+  const type = has(node, 'type') ? node.type : ''
+  if (type === 'Client' && has(p, 'props')) {
+    const client = p.props
+    if (isRowsProps(client)) {
+      const preview = client.preview?.markdown && !client.preview.dim ? ['markdown'] : []
+      return [...preview, ...client.rows.flatMap(r => [...r.left, ...r.right]).filter(s => s.t.trim() && s.c === undefined && !s.sh).map(s => s.t)]
+    }
+    return has(client, 'label') && typeof client.label === 'string' && !(has(client, 'dim') && client.dim) && !(has(client, 'color') && client.color) ? [client.label] : []
+  }
+  const children = kids(node)
+  if (type === 'Button' && !children.length && !own) return [has(p, 'label') ? String(p.label) : 'button']
+  return children.flatMap(c => uncolored(c, own))
+}
+
+const THEME_WORLD = (root: string): World => ({
+  os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, status: '## main\0', numstat: '',
+  dirs: { [root]: [['src', 'dir'], ['a.md', 'file']] }, files: { [`${root}/a.md`]: '# Notes\n\nhello' },
+})
+const themeRow = (theme: string) => () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice' as const, value: theme, provider: { plugin: 'engine', tier: 'core' as const }, isLocked: false }] })
+
+for (const theme of ['dark', 'dark-daltonized', 'dark-ansi', 'light', 'light-daltonized', 'light-ansi', 'auto']) {
+  test(`terminal with the ${theme} Claude theme: names, the branch, the shortcuts and the split preview take the Claude theme's text color, never the terminal's foreground, which can match the background Claude Code paints`, { timeoutMs: 20_000, options: { glyphs: 'plain', split: 'bottom' } }, async ($, on) => {
+    const root = '/home/k/proj'
+    const clock = world(on, THEME_WORLD(root), [])
+    on('config.list', themeRow(theme))
+    const ui = await mountPane($, clock, root, 'terminal')
+    const drawn = await ui.drawn()
+    const segs = treeRows(drawn).rows.flatMap(r => r.left)
+    expect(segs.find(s => s.t === 'src')?.c).toBe('text')
+    expect(segs.find(s => s.t === 'a.md')?.c).toBe('text')
+    expect(JSON.stringify(drawn)).toMatch(/"color":"text"[^[]*"children":\["main"\]/)
+    expect(uncolored(drawn)).toEqual([])
+    await ui.post({ key: 'j' }, { in: 'rows' })
+    await ui.post({ key: 'p' }, { in: 'rows' })
+    await clock.settle()
+    const split = await ui.drawn()
+    expect(peekOf(split).preview.markdown).toBe(true)
+    expect(uncolored(split)).toEqual([])
+    await ui.post({ key: '?' }, { in: 'rows' })
+    await clock.settle()
+    const keys = await ui.drawn()
+    expect(shortcutText(keys)).toContain('Keyboard shortcuts')
+    expect(uncolored(keys)).toEqual([])
+    await ui.unmount()
+  })
+}
+
+for (const [name, options, color] of [
+  ['transparent on: the terminal paints the background, so names keep its foreground', { transparent: 'on' }, undefined],
+  ['a dark palette bg under a light theme: names take a light grey', { palette: 'bg=#1d2021' }, 'ansi256(253)'],
+  ['a pale palette bg under a light theme: names take a dark grey', { palette: 'bg=#fffcf0' }, 'ansi256(235)'],
+  ['a palette fg wins', { palette: 'fg=#123456' }, '#123456'],
+] as const) {
+  test(`terminal, ${name}`, { timeoutMs: 20_000, options: { glyphs: 'plain', ...options } }, async ($, on) => {
+    const root = '/home/k/proj'
+    const clock = world(on, THEME_WORLD(root), [])
+    on('config.list', themeRow('light'))
+    const ui = await mountPane($, clock, root, 'terminal')
+    expect(treeRows(await ui.drawn()).rows.flatMap(r => r.left).find(s => s.t === 'src')?.c).toBe(color)
+    await ui.unmount()
+  })
+}
+
 test('Follow work: edits by a subagent in another repo never move Claude, the same edits by Claude do', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const a = '/home/k/a', b = '/home/k/b'
   const ran: Ran = []

@@ -15,7 +15,7 @@ import type { RowsProps } from './rows'
 const PREVIEW_ICON_CHARS = 40_000
 
 export async function previewPane($: EngineInterface, v: Look): Promise<RenderElement> {
-  const { e, t, unicode, elements, Box, Text, Button, Client, Svg, desk, theme, ground, mutedText, addColor, delColor, deskDiff, rowColors, accentInk, accentText, mutedInk, dc, button, hint } = v
+  const { e, t, unicode, elements, Box, Text, Button, Client, Svg, desk, theme, ground, mutedText, plainText, dimMarkdown, addColor, delColor, deskDiff, rowColors, accentInk, accentText, mutedInk, dc, button, hint } = v
   if (previewing.previewed?.path !== t.preview) await loadPreview($, t.preview, previewing.deskLine?.path === t.preview ? previewing.deskLine.line : undefined)
   const p = previewing.previewed
   const first = p?.diff ? 0 : (p?.first ?? 0)
@@ -123,10 +123,10 @@ export async function previewPane($: EngineInterface, v: Look): Promise<RenderEl
   return (
     <Box flexDirection="column" minHeight={Math.max(1, e.props.scroll?.bodyRows ?? 1)} backgroundColor={ground}>
       <Box flexDirection="row">
-        <Button key="back" plain hotkey="h" autoFocus={settings.editWithSetting || machine.inTmux || machine.inHerdr ? undefined : true} label={unicode ? '← files' : '\u{ea9b} files'} onPress={() => void closePreview($)} />
+        <Button key="back" plain hotkey="h" autoFocus={settings.editWithSetting || machine.inTmux || machine.inHerdr ? undefined : true} label={unicode ? '← files' : '\u{ea9b} files'} onPress={() => void closePreview($)}><Text {...plainText}>{unicode ? '← files' : '\u{ea9b} files'}</Text></Button>
         <Text> </Text>
         <Box flexShrink={1} flexGrow={1}>
-          <Text bold wrap="truncate-start">{name}</Text>
+          <Text bold {...plainText} wrap="truncate-start">{name}</Text>
         </Box>
         {listing ? null : hint([external], 8 + name.length)}
         {listing ? null : button(external)}
@@ -145,7 +145,7 @@ export async function previewPane($: EngineInterface, v: Look): Promise<RenderEl
         <Client
           key="rows"
           module="./rows.tsx"
-          props={{ rows: [], active: '', ...rowColors, pointer: false, preview: 'segments' in win ? { text: '', path: t.preview, startLine: win.top + 1, markdown: false, segments: win.segments, titleColor: theme.accent } : { text: win.text, path: t.preview, startLine: first + win.top + 1, markdown } } satisfies RowsProps}
+          props={{ rows: [], active: '', ...rowColors, pointer: false, preview: 'segments' in win ? { text: '', path: t.preview, startLine: win.top + 1, markdown: false, segments: win.segments, titleColor: theme.accent } : { text: win.text, path: t.preview, startLine: first + win.top + 1, markdown, ...(dimMarkdown ? { dim: true } : {}) } } satisfies RowsProps}
         />
       )}
     </Box>
