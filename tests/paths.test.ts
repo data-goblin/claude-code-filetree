@@ -382,6 +382,31 @@ for (const [how, os, command, moves] of [
   })
 }
 
+for (const [read, isReadOnly] of [
+  ['grep -rn install ../b/b.ts', undefined],
+  ['cat ../b/b.ts >/dev/null', undefined],
+  ['git -C ../b stash list && cat ../b/b.ts', undefined],
+  ["rg '=>' ../b/b.ts", true],
+] as const) {
+  test(`Follow work never moves Claude on a shell command that only reads another repo, and still does on writes there: ${read}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+    const a = '/home/k/a', b = '/home/k/b'
+    const ran: Ran = []
+    const w = WORK_WORLD(a, b)
+    w.tops = { ...w.tops, [`${a}/../b`]: b }
+    w.tool = e => ({ result: { stdout: '', stderr: '' }, ...(has(e, 'command') && e.command === read ? { isReadOnly } : {}) })
+    const { ui, clock } = await workSession($, on, w, ran)
+    const twice = async (command: string) => {
+      for (let i = 0; i < 2; i++) await $.tool.call({ tool: 'Bash', command })
+      await clock.advance(1000)
+      await clock.settle()
+      return ran.some(r => r[0] === 'cd' && r[1] === b)
+    }
+    expect(await twice(read)).toBe(false)
+    expect(await twice('touch ../b/b.ts')).toBe(true)
+    await ui.unmount()
+  })
+}
+
 for (const [os, a, tmp] of [['linux', '/home/k/a', '/tmp/x/repo'], ['darwin', '/Users/k/a', '/var/folders/ab/T/repo'], ['win32', 'C:/Users/k/a', 'C:/Users/k/AppData/Local/Temp/repo'], ['win32', 'C:/Users/k/a', 'C:/Windows/Temp/repo']] as const) {
   test(`Follow work skips the temp folder ${tmp} on ${os}: two edits there never move the session`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
     const ran: Ran = []
