@@ -407,6 +407,21 @@ for (const [read, isReadOnly] of [
   })
 }
 
+for (const write of ['echo "$(touch ../b/b.ts)"', 'cat <(touch ../b/b.ts)']) {
+  test(`Follow work still moves Claude on a write nested in a command that only reads: ${write}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+    const a = '/home/k/a', b = '/home/k/b'
+    const ran: Ran = []
+    const w = WORK_WORLD(a, b)
+    w.tops = { ...w.tops, [`${a}/../b`]: b }
+    const { ui, clock } = await workSession($, on, w, ran)
+    for (let i = 0; i < 2; i++) await $.tool.call({ tool: 'Bash', command: write })
+    await clock.advance(1000)
+    await clock.settle()
+    expect(ran.some(r => r[0] === 'cd' && r[1] === b)).toBe(true)
+    await ui.unmount()
+  })
+}
+
 for (const [os, a, tmp] of [['linux', '/home/k/a', '/tmp/x/repo'], ['darwin', '/Users/k/a', '/var/folders/ab/T/repo'], ['win32', 'C:/Users/k/a', 'C:/Users/k/AppData/Local/Temp/repo'], ['win32', 'C:/Users/k/a', 'C:/Windows/Temp/repo']] as const) {
   test(`Follow work skips the temp folder ${tmp} on ${os}: two edits there never move the session`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
     const ran: Ran = []
