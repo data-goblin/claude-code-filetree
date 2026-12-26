@@ -963,6 +963,29 @@ test('d diffs against the empty tree before the first commit, and a binary chang
   await ui.unmount()
 })
 
+test('d shows a changed picture whose name is not ASCII, and a folder diff heads each file with its real name', { timeoutMs: 20_000 }, async ($, on) => {
+  const ran: Ran = []
+  const root = '/home/k/proj'
+  const patchOf = (dir: string, picture: string, notes: string, q: string) =>
+    `diff --git ${q}a/${dir}/${picture}${q} ${q}b/${dir}/${picture}${q}\nindex 1..2 100644\nBinary files ${q}a/${dir}/${picture}${q} and ${q}b/${dir}/${picture}${q} differ\n` +
+    `diff --git ${q}a/${dir}/${notes}${q} ${q}b/${dir}/${notes}${q}\nindex 1..2 100644\n--- ${q}a/${dir}/${notes}${q}\n+++ ${q}b/${dir}/${notes}${q}\n@@ -1 +1 @@\n-one\n+two\n`
+  const clock = world(on, {
+    os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['été', 'dir']], [`${root}/été`]: [['図.png', 'file'], ['計画.md', 'file']] },
+    status: '## main\0 M été/図.png\0 M été/計画.md\0', numstat: '',
+    patch: patchOf('été', '図.png', '計画.md', ''),
+    quotedPatch: patchOf('\\303\\251t\\303\\251', '\\345\\233\\263.png', '\\350\\250\\210\\347\\224\\273.md', '"'),
+  }, ran)
+  const ui = await mountPane($, clock, root, 'terminal')
+  await ui.post({ key: 'home' }, { in: 'rows' })
+  await ui.post({ key: 'd' }, { in: 'rows' })
+  await clock.settle()
+  const out = await texts(ui)
+  expect(out).toContain('2 changed files against HEAD')
+  expect(out).toContain('"title":"été/図.png"')
+  expect(out).toContain('"title":"été/計画.md"')
+  await ui.unmount()
+})
+
 test('Diff with outside tmux and herdr opens a new terminal window on Linux', { timeoutMs: 20_000, options: { diff: 'hunk diff --' } }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/proj'
