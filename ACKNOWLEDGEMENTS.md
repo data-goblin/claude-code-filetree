@@ -37,6 +37,7 @@ pull request credits them even when the code that shipped was rewritten.
 - Writes by subagents and Workflow agents never move Claude on their own under Follow work: [@nycom](https://github.com/nycom) ([#97](https://github.com/data-goblin/claude-code-filetree/pull/97))
 - Touched only setting and button, a view of just the files Claude has touched this session: [@nickawilliams](https://github.com/nickawilliams) ([#128](https://github.com/data-goblin/claude-code-filetree/pull/128))
 - Long names with wide characters (Japanese, Chinese, Korean, emoji) cut to the cells they take, so the row keeps its indent and icon: [@yantene](https://github.com/yantene) ([#133](https://github.com/data-goblin/claude-code-filetree/pull/133))
+- Shell commands that only read another repo never move Claude under Follow work: [@mzyazuan12](https://github.com/mzyazuan12) ([#136](https://github.com/data-goblin/claude-code-filetree/pull/136))
 
 ## Ideas
 
