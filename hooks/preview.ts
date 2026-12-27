@@ -101,12 +101,12 @@ async function loadDiff($: EngineInterface, path: string, folder: boolean): Prom
   const born = await git($, cwd, ['rev-parse', '--verify', '--quiet', 'HEAD']).then(r => r.exitCode === 0, () => false)
   const base = born ? 'HEAD' : await git($, cwd, ['hash-object', '-t', 'tree', '--stdin'], 10_000, '').then(r => r.stdout.trim(), () => '')
   if (!base) return false
-  const tracked = await git($, cwd, ['diff', base, '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--', path]).then(r => r.stdout, () => '')
+  const tracked = await git($, cwd, ['-c', 'core.quotePath=false', 'diff', base, '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--', path]).then(r => r.stdout, () => '')
   const others = await git($, cwd, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z', '--', path]).then(r => r.stdout.split('\0').filter(Boolean), (): string[] => [])
   const top = (await get($)).top || cwd
   const files = splitPatch(tracked.slice(0, PREVIEW_CHARS))
   for (const rel of others.slice(0, 50)) {
-    const run = await git($, top, ['diff', '--no-index', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--', '/dev/null', rel]).catch(() => null)
+    const run = await git($, top, ['-c', 'core.quotePath=false', 'diff', '--no-index', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--', '/dev/null', rel]).catch(() => null)
     const file = run ? splitPatch(run.stdout.slice(0, PREVIEW_CHARS))[0] : undefined
     if (file) files.push({ path: rel, lines: file.lines })
   }
