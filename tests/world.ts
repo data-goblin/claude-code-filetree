@@ -335,6 +335,8 @@ export const WORK_WORLD = (a: string, b: string, os: World['os'] = 'linux'): Wor
   status: '## main\0', numstat: '', tops: { [a]: a, [b]: b },
 })
 
+export const hostTool = (input: { tool: string; [field: string]: unknown }) => input as unknown as Parameters<Engine['tool']['call']>[0]
+
 export async function workSession($: Engine, on: On, w: World, ran: Ran) {
   const clock = world(on, w, ran)
   on('command.run', async (_$, e, next) => {
