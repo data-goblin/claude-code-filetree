@@ -390,6 +390,7 @@ for (const [read, isReadOnly] of [
   ["sed -n '1,5p' ../b/b.ts >/dev/null", true],
   ['LC_ALL=C grep -rn install ../b/b.ts', undefined],
   ['git -C ../b config --get user.name >/dev/null', undefined],
+  ["sed --sandbox -n '/run sed --in-place/p' ../b/b.ts", undefined],
 ] as const) {
   test(`Follow work never moves Claude on a shell command that only reads another repo, and still does on writes there: ${read}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
     const a = '/home/k/a', b = '/home/k/b'
@@ -427,6 +428,7 @@ for (const write of [
   'git -C ../b config user.name x >/dev/null',
   'git -c core.fsmonitor=../b/x.sh -C ../b status >/dev/null',
   'git -C ../b diff --output=../b/b.ts >/dev/null',
+  'git -C ../b diff --textconv -- b.ts >/dev/null',
   'git -C ../b branch --unset-upstream && cat ../b/b.ts >/dev/null',
 ]) {
   test(`Follow work still moves Claude on a write that looks like a read: ${write}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {

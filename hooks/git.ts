@@ -240,7 +240,7 @@ const RUNS_OR_WRITES = new Map<string, RegExp | null>([
 ])
 const SAFE_ENV = /^(LC_[A-Z]+|LANG|LANGUAGE|TZ|TERM|COLUMNS|LINES|NO_COLOR|FORCE_COLOR|CLICOLOR(_FORCE)?)=/
 const GIT_GLOBAL_RUNS = /^(-c|--config-env|--exec-path)(=|$)/
-const GIT_RUNS_OR_WRITES = /^(--output|--ext-diff|--open-files-in-pager)(=|$)|^-O/
+const GIT_RUNS_OR_WRITES = /^(--output|--ext-diff|--textconv|--open-files-in-pager)(=|$)|^-O/
 const CONFIG_GET = /^(--get|--get-all|--get-regexp|--get-urlmatch|--get-color|--get-colorbool|--list|-l)$/
 const CONFIG_SET = /^(--add|--replace-all|--unset|--unset-all|--rename-section|--remove-section|--edit|-e)$/
 const BRANCH_LIST = /^(-[arlvqi]+|--(all|remotes|list|verbose|quiet|ignore-case|show-current|no-color|no-column|no-abbrev|omit-empty)|--(color|column|abbrev|sort|format|contains|no-contains|merged|no-merged|points-at)(=.*)?)$/
@@ -264,6 +264,13 @@ function gitHarmless(tokens: string[], i: number): boolean {
   if (verb === 'reflog') return !pos.some(t => t === 'expire' || t === 'delete' || t === 'drop')
   if (verb === 'branch') return args.every(t => BRANCH_LIST.test(t))
   return true
+}
+
+export function sedInPlace(command: string): boolean {
+  return segments(command).some(raw => {
+    const tokens = stripGlobals(raw)
+    return tokens[0]?.split('/').pop() === 'sed' && tokens.some(t => SED_IN_PLACE.test(t))
+  })
 }
 
 export function readOnly(command: string): boolean {

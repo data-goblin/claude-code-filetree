@@ -6,6 +6,7 @@ import { canCd } from './jump'
 import { cwdOf, shortPath } from './util'
 import { get } from './store'
 import { reroot, followCwd } from './root'
+import { sedInPlace } from './git'
 
 export type Touch = { repo: string; write: boolean; at: number; common?: string; agent?: boolean }
 type Repo = { top: string; common: string }
@@ -15,13 +16,13 @@ export const WORK_COOLDOWN_MS = 120_000
 const LEAD = 1.5
 const REPO_TTL_MS = 60_000
 
-const WRITES = /(^|[;&|(\s])(tee|mv|cp|rm|mkdir|touch|truncate|install|patch|apply_patch)(\s|$)|(^|[;&|(\s])sed\s+(-[^\s'"]*\s+)*-([nrsuzEb]*i|-in-place)|[^&<>0-9]>{1,2}\s*[^&\s]|\bgit\s+(-C\s+\S+\s+)?(commit|add|apply|am|checkout|switch|restore|mv|rm|reset|merge|rebase|cherry-pick|stash|pull)\b|\.write(_text|_bytes)?\(|writeFile/
+const WRITES = /(^|[;&|(\s])(sed\s+-i|tee|mv|cp|rm|mkdir|touch|truncate|install|patch|apply_patch)(\s|$)|[^&<>0-9]>{1,2}\s*[^&\s]|\bgit\s+(-C\s+\S+\s+)?(commit|add|apply|am|checkout|switch|restore|mv|rm|reset|merge|rebase|cherry-pick|stash|pull)\b|\.write(_text|_bytes)?\(|writeFile/
 
 let workDeciding = false
 const workRepos = new Map<string, { at: number; found: Promise<Repo | null> }>()
 
 export function shellWrites(command: string): boolean {
-  return WRITES.test(command)
+  return WRITES.test(command) || sedInPlace(command)
 }
 
 export function workIgnored(path: string, home: string, extra: string[] = []): boolean {
