@@ -217,6 +217,7 @@ export function resolve(cwd: string, p: string, home = ''): string {
 }
 
 const WRITE_FLAGS = /^-(delete|exec|execdir|ok|okdir|fprint\w*|fls|x|X|-exec|-exec-batch)$/
+const SED_IN_PLACE = /^-([nrsuzEb]*i|-in-place(=|$))/
 
 export function readOnly(command: string): boolean {
   if (/[$<]\(|`/.test(command)) return false
@@ -230,7 +231,7 @@ export function readOnly(command: string): boolean {
       const i = gitVerb(tokens)
       return gitReadOnly(tokens[i] ?? '', tokens.slice(i + 1))
     }
-    if (head === 'sed') return !tokens.some(t => t.startsWith('-i'))
+    if (head === 'sed') return !tokens.some(t => SED_IN_PLACE.test(t))
     if (head === 'find' || head === 'fd' || head === 'fdfind') return !tokens.some(t => WRITE_FLAGS.test(t))
     return READERS.has(head)
   })
@@ -248,7 +249,7 @@ export function readTargets(command: string, sessionCwd: string, stdout: string,
       continue
     }
     if (!READERS.has(head)) continue
-    if (head === 'sed' && tokens.some(t => t.startsWith('-i'))) continue
+    if (head === 'sed' && tokens.some(t => SED_IN_PLACE.test(t))) continue
     if (OUTPUT_PATHS.has(head)) listsPaths = true
     const args = tokens.slice(1)
     let skipPattern = PATTERN_FIRST.has(head) && !args.some(t => t === '-e' || t === '-f' || t === '--files')

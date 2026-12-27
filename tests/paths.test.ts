@@ -407,8 +407,8 @@ for (const [read, isReadOnly] of [
   })
 }
 
-for (const write of ['echo "$(touch ../b/b.ts)"', 'cat <(touch ../b/b.ts)']) {
-  test(`Follow work still moves Claude on a write nested in a command that only reads: ${write}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+for (const write of ['echo "$(touch ../b/b.ts)"', 'cat <(touch ../b/b.ts)', "sed --in-place 's|a|b|' ../b/b.ts >/dev/null", "sed -Ei 's|a|b|' ../b/b.ts", "sed -ni 's|a|b|' ../b/b.ts", "sed -n -i.bak 's|a|b|' ../b/b.ts"]) {
+  test(`Follow work still moves Claude on a write that looks like a read: ${write}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
     const a = '/home/k/a', b = '/home/k/b'
     const ran: Ran = []
     const w = WORK_WORLD(a, b)

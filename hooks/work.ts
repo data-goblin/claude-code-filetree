@@ -15,7 +15,7 @@ export const WORK_COOLDOWN_MS = 120_000
 const LEAD = 1.5
 const REPO_TTL_MS = 60_000
 
-const WRITES = /(^|[;&|(\s])(sed\s+-i|tee|mv|cp|rm|mkdir|touch|truncate|install|patch|apply_patch)(\s|$)|[^&<>0-9]>{1,2}\s*[^&\s]|\bgit\s+(-C\s+\S+\s+)?(commit|add|apply|am|checkout|switch|restore|mv|rm|reset|merge|rebase|cherry-pick|stash|pull)\b|\.write(_text|_bytes)?\(|writeFile/
+const WRITES = /(^|[;&|(\s])(tee|mv|cp|rm|mkdir|touch|truncate|install|patch|apply_patch)(\s|$)|(^|[;&|(\s])sed\s+(-[^\s'"]*\s+)*-([nrsuzEb]*i|-in-place)|[^&<>0-9]>{1,2}\s*[^&\s]|\bgit\s+(-C\s+\S+\s+)?(commit|add|apply|am|checkout|switch|restore|mv|rm|reset|merge|rebase|cherry-pick|stash|pull)\b|\.write(_text|_bytes)?\(|writeFile/
 
 let workDeciding = false
 const workRepos = new Map<string, { at: number; found: Promise<Repo | null> }>()
