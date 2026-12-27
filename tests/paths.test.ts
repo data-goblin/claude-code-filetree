@@ -387,6 +387,9 @@ for (const [read, isReadOnly] of [
   ['cat ../b/b.ts >/dev/null', undefined],
   ['git -C ../b stash list && cat ../b/b.ts', undefined],
   ["rg '=>' ../b/b.ts", true],
+  ["sed -n '1,5p' ../b/b.ts >/dev/null", true],
+  ['LC_ALL=C grep -rn install ../b/b.ts', undefined],
+  ['git -C ../b config --get user.name >/dev/null', undefined],
 ] as const) {
   test(`Follow work never moves Claude on a shell command that only reads another repo, and still does on writes there: ${read}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
     const a = '/home/k/a', b = '/home/k/b'
@@ -407,7 +410,25 @@ for (const [read, isReadOnly] of [
   })
 }
 
-for (const write of ['echo "$(touch ../b/b.ts)"', 'cat <(touch ../b/b.ts)', "sed --in-place 's|a|b|' ../b/b.ts >/dev/null", "sed -Ei 's|a|b|' ../b/b.ts", "sed -ni 's|a|b|' ../b/b.ts", "sed -n -i.bak 's|a|b|' ../b/b.ts"]) {
+for (const write of [
+  'echo "$(touch ../b/b.ts)"',
+  'cat <(touch ../b/b.ts)',
+  "sed --in-place 's|a|b|' ../b/b.ts >/dev/null",
+  "sed -Ei 's|a|b|' ../b/b.ts",
+  "sed -ni 's|a|b|' ../b/b.ts",
+  "sed -n -i.bak 's|a|b|' ../b/b.ts",
+  "sed 'w ../b/b.ts' ../b/c.ts >/dev/null",
+  'awk \'BEGIN { system("touch ../b/b.ts") }\' ../b/c.ts >/dev/null',
+  'rg --pre ../b/x.sh a ../b/b.ts >/dev/null',
+  'fd -Hx touch . ../b',
+  'tree -o ../b/b.ts ../b >/dev/null',
+  '../b/cat ../b/b.ts >/dev/null',
+  'LD_PRELOAD=../b/x.so cat ../b/b.ts >/dev/null',
+  'git -C ../b config user.name x >/dev/null',
+  'git -c core.fsmonitor=../b/x.sh -C ../b status >/dev/null',
+  'git -C ../b diff --output=../b/b.ts >/dev/null',
+  'git -C ../b branch --unset-upstream && cat ../b/b.ts >/dev/null',
+]) {
   test(`Follow work still moves Claude on a write that looks like a read: ${write}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
     const a = '/home/k/a', b = '/home/k/b'
     const ran: Ran = []
