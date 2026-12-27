@@ -150,7 +150,7 @@ export const register: Register = (on, options: FiletreeOptions) => {
         scheduleScan($, { ...job, actions: proven(pending, results) })
       })()
       if (tree.mode === 'cwd' && /(^|[;&|\s])(cd|pushd|popd)(\s|$)/.test(command)) $.clock.after(400, () => void followCwd($))
-      if (!result.isError) void noteWork($, shellPaths(command, cwd, machine.home), shellWrites(command), Boolean(e.agentId))
+      if (!result.isError) void noteWork($, shellPaths(command, cwd, machine.home), shellWrites(command) && result.isReadOnly !== true, Boolean(e.agentId))
     } else {
       const file =
         'file_path' in e && typeof e.file_path === 'string'

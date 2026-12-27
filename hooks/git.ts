@@ -219,6 +219,7 @@ export function resolve(cwd: string, p: string, home = ''): string {
 const WRITE_FLAGS = /^-(delete|exec|execdir|ok|okdir|fprint\w*|fls|x|X|-exec|-exec-batch)$/
 
 export function readOnly(command: string): boolean {
+  if (/[$<]\(|`/.test(command)) return false
   const bare = ` ${command}`.replace(/\d*>&\d/g, ' ').replace(/(\d*|&)>>?\s*\/dev\/null/g, ' ')
   if (/[^>]>[^>&]|>>/.test(bare)) return false
   return segments(command).every(raw => {
