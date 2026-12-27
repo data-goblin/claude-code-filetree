@@ -6,7 +6,6 @@ import { canCd } from './jump'
 import { cwdOf, shortPath } from './util'
 import { get } from './store'
 import { reroot, followCwd } from './root'
-import { sedInPlace } from './git'
 
 export type Touch = { repo: string; write: boolean; at: number; common?: string; agent?: boolean }
 type Repo = { top: string; common: string }
@@ -22,7 +21,7 @@ let workDeciding = false
 const workRepos = new Map<string, { at: number; found: Promise<Repo | null> }>()
 
 export function shellWrites(command: string): boolean {
-  return WRITES.test(command) || sedInPlace(command)
+  return WRITES.test(command)
 }
 
 export function workIgnored(path: string, home: string, extra: string[] = []): boolean {

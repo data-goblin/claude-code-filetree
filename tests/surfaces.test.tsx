@@ -14,7 +14,7 @@ import { DESK, ICONS, selectionOn } from '../hooks/svg'
 import { badPattern, stamp } from '../hooks/tree'
 import { cellWidth } from '../hooks/width'
 
-import { type World, type Ran, opens, registered, spawns, world, mountPane, paneProps, texts, has, kids, propsOf, isRowsProps, rowsProps, treeRows, PNG_1PX, GUARD_WORLD, WORK_WORLD, workSession } from './world'
+import { type World, type Ran, opens, registered, spawns, world, mountPane, paneProps, texts, has, kids, propsOf, isRowsProps, rowsProps, treeRows, PNG_1PX, GUARD_WORLD, WORK_WORLD, workSession, hostTool } from './world'
 
 const HERDR_SPLIT = '{"id":"cli:pane:split","result":{"pane":{"agent_status":"unknown","cwd":"/home/k/proj","focused":false,"pane_id":"w1:p37","parent_pane_id":"w1:p35","tab_id":"w1:tV","workspace_id":"w1"},"type":"pane_info"}}'
 
@@ -98,7 +98,6 @@ function peekOf(tree: unknown): RowsProps & { preview: NonNullable<RowsProps['pr
 }
 
 const wheelDown = { component: 'Pane', requestId: 'filetree', by: 1, offset: 1, bodyRows: 20, contentRows: 100, origin: { kind: 'person' } } satisfies UiScrollInput
-const hostTool = (input: { tool: string; [field: string]: unknown }) => input as unknown as Parameters<Engine['tool']['call']>[0]
 
 const STAMP = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/
 const NERD = /[\u{e000}-\u{f8ff}\u{f0000}-\u{fffff}]/u

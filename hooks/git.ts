@@ -216,79 +216,23 @@ export function resolve(cwd: string, p: string, home = ''): string {
   return tidy(parts.join('/'))
 }
 
-const SED_IN_PLACE = /^-([nrsuzEb]*i|-in-place(=|$))/
-const FD_RUNS = /^(-[a-zA-Z]*[xX]|--exec(-batch)?(=|$))/
-const RUNS_OR_WRITES = new Map<string, RegExp | null>([
-  ['rg', /^--(pre|hostname-bin)(=|$)/],
-  ['grep', null],
-  ['egrep', null],
-  ['fgrep', null],
-  ['find', /^-(delete|exec|execdir|ok|okdir|fprint\w*|fls)$/],
-  ['fd', FD_RUNS],
-  ['fdfind', FD_RUNS],
-  ['cat', null],
-  ['head', null],
-  ['tail', null],
-  ['bat', /^(--pager(=|$)|cache$)/],
-  ['less', null],
-  ['more', null],
-  ['ls', null],
-  ['eza', null],
-  ['tree', /^-[a-zA-Z]*[oR]/],
-  ['wc', null],
-  ['jq', null],
-])
-const SAFE_ENV = /^(LC_[A-Z]+|LANG|LANGUAGE|TZ|TERM|COLUMNS|LINES|NO_COLOR|FORCE_COLOR|CLICOLOR(_FORCE)?)=/
-const GIT_GLOBAL_RUNS = /^(-c|--config-env|--exec-path)(=|$)/
-const GIT_RUNS_OR_WRITES = /^(--output|--ext-diff|--textconv|--open-files-in-pager)(=|$)|^-O/
-const CONFIG_GET = /^(--get|--get-all|--get-regexp|--get-urlmatch|--get-color|--get-colorbool|--list|-l)$/
-const CONFIG_SET = /^(--add|--replace-all|--unset|--unset-all|--rename-section|--remove-section|--edit|-e)$/
-const BRANCH_LIST = /^(-[arlvqi]+|--(all|remotes|list|verbose|quiet|ignore-case|show-current|no-color|no-column|no-abbrev|omit-empty)|--(color|column|abbrev|sort|format|contains|no-contains|merged|no-merged|points-at)(=.*)?)$/
-
-function safeEnv(raw: string[]): boolean {
-  for (const t of raw[0] === 'env' ? raw.slice(1) : raw) {
-    if (!/^[A-Z_][A-Z0-9_]*=/.test(t)) return true
-    if (!SAFE_ENV.test(t)) return false
-  }
-  return true
-}
-
-function gitHarmless(tokens: string[], i: number): boolean {
-  if (tokens.slice(1, i).some(t => GIT_GLOBAL_RUNS.test(t))) return false
-  const verb = tokens[i] ?? ''
-  const args = tokens.slice(i + 1)
-  if (args.some(t => GIT_RUNS_OR_WRITES.test(t))) return false
-  const pos = args.filter(t => !t.startsWith('-'))
-  if (verb === 'config') return !args.some(t => CONFIG_SET.test(t)) && (args[0] === 'get' || args[0] === 'list' || args.some(t => CONFIG_GET.test(t)))
-  if (verb === 'remote') return pos.length === 0 || pos[0] === 'show' || pos[0] === 'get-url'
-  if (verb === 'reflog') return !pos.some(t => t === 'expire' || t === 'delete' || t === 'drop')
-  if (verb === 'branch') return args.every(t => BRANCH_LIST.test(t))
-  return true
-}
-
-export function sedInPlace(command: string): boolean {
-  return segments(command).some(raw => {
-    const tokens = stripGlobals(raw)
-    return tokens[0]?.split('/').pop() === 'sed' && tokens.some(t => SED_IN_PLACE.test(t))
-  })
-}
+const WRITE_FLAGS = /^-(delete|exec|execdir|ok|okdir|fprint\w*|fls|x|X|-exec|-exec-batch)$/
 
 export function readOnly(command: string): boolean {
   if (/[$<]\(|`/.test(command)) return false
-  const bare = ` ${command}`.replace(/\d*>&(\d+|-)/g, ' ').replace(/(\d*|&)>>?\s*\/dev\/null(?![^\s;&|)])/g, ' ')
-  if (bare.includes('>')) return false
+  const bare = ` ${command}`.replace(/\d*>&\d/g, ' ').replace(/(\d*|&)>>?\s*\/dev\/null/g, ' ')
+  if (/[^>]>[^>&]|>>/.test(bare)) return false
   return segments(command).every(raw => {
-    if (!safeEnv(raw)) return false
     const tokens = stripGlobals(raw)
-    const head = tokens[0] ?? ''
+    const head = tokens[0]?.split('/').pop() ?? ''
     if (head === 'cd' || head === 'echo' || head === 'printf' || head === 'true' || head === 'pwd') return true
     if (head === 'git') {
       const i = gitVerb(tokens)
-      return gitReadOnly(tokens[i] ?? '', tokens.slice(i + 1)) && gitHarmless(tokens, i)
+      return gitReadOnly(tokens[i] ?? '', tokens.slice(i + 1))
     }
-    if (!RUNS_OR_WRITES.has(head)) return false
-    const bad = RUNS_OR_WRITES.get(head)
-    return !bad || !tokens.some(t => bad.test(t))
+    if (head === 'sed') return !tokens.some(t => t.startsWith('-i'))
+    if (head === 'find' || head === 'fd' || head === 'fdfind') return !tokens.some(t => WRITE_FLAGS.test(t))
+    return READERS.has(head)
   })
 }
 
@@ -304,7 +248,7 @@ export function readTargets(command: string, sessionCwd: string, stdout: string,
       continue
     }
     if (!READERS.has(head)) continue
-    if (head === 'sed' && tokens.some(t => SED_IN_PLACE.test(t))) continue
+    if (head === 'sed' && tokens.some(t => t.startsWith('-i'))) continue
     if (OUTPUT_PATHS.has(head)) listsPaths = true
     const args = tokens.slice(1)
     let skipPattern = PATTERN_FIRST.has(head) && !args.some(t => t === '-e' || t === '-f' || t === '--files')

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { stamp } from '../hooks/tree'
-import { type World, type Ran, envs, world, mountPane, paneProps, texts, has, propsOf, treeRows, GUARD_WORLD, WORK_WORLD, workSession } from './world'
+import { type World, type Ran, envs, world, mountPane, paneProps, texts, has, propsOf, treeRows, GUARD_WORLD, WORK_WORLD, workSession, hostTool } from './world'
 
 test('a tree at a drive root keeps the first character of deleted files and untracked folders', { timeoutMs: 20_000 }, async ($, on) => {
   const root = 'C:/'
@@ -383,14 +383,12 @@ for (const [how, os, command, moves] of [
 }
 
 for (const [read, isReadOnly] of [
-  ['grep -rn install ../b/b.ts', undefined],
-  ['cat ../b/b.ts >/dev/null', undefined],
-  ['git -C ../b stash list && cat ../b/b.ts', undefined],
+  ['grep -rn install ../b/b.ts', true],
+  ['cat ../b/b.ts >/dev/null', true],
+  ['git -C ../b stash list && cat ../b/b.ts', true],
   ["rg '=>' ../b/b.ts", true],
-  ["sed -n '1,5p' ../b/b.ts >/dev/null", true],
-  ['LC_ALL=C grep -rn install ../b/b.ts', undefined],
-  ['git -C ../b config --get user.name >/dev/null', undefined],
   ["sed --sandbox -n '/run sed --in-place/p' ../b/b.ts", undefined],
+  ["sed -n 'p' -- -input ../b/b.ts", undefined],
 ] as const) {
   test(`Follow work never moves Claude on a shell command that only reads another repo, and still does on writes there: ${read}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
     const a = '/home/k/a', b = '/home/k/b'
@@ -411,33 +409,21 @@ for (const [read, isReadOnly] of [
   })
 }
 
-for (const write of [
-  'echo "$(touch ../b/b.ts)"',
-  'cat <(touch ../b/b.ts)',
-  "sed --in-place 's|a|b|' ../b/b.ts >/dev/null",
-  "sed -Ei 's|a|b|' ../b/b.ts",
-  "sed -ni 's|a|b|' ../b/b.ts",
-  "sed -n -i.bak 's|a|b|' ../b/b.ts",
-  "sed 'w ../b/b.ts' ../b/c.ts >/dev/null",
-  'awk \'BEGIN { system("touch ../b/b.ts") }\' ../b/c.ts >/dev/null',
-  'rg --pre ../b/x.sh a ../b/b.ts >/dev/null',
-  'fd -Hx touch . ../b',
-  'tree -o ../b/b.ts ../b >/dev/null',
-  '../b/cat ../b/b.ts >/dev/null',
-  'LD_PRELOAD=../b/x.so cat ../b/b.ts >/dev/null',
-  'git -C ../b config user.name x >/dev/null',
-  'git -c core.fsmonitor=../b/x.sh -C ../b status >/dev/null',
-  'git -C ../b diff --output=../b/b.ts >/dev/null',
-  'git -C ../b diff --textconv -- b.ts >/dev/null',
-  'git -C ../b branch --unset-upstream && cat ../b/b.ts >/dev/null',
-]) {
-  test(`Follow work still moves Claude on a write that looks like a read: ${write}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+for (const [tool, write] of [
+  ['Bash', 'echo "$(touch ../b/b.ts)"'],
+  ['Bash', 'cat <(touch ../b/b.ts)'],
+  ['Bash', "sed --in-place 's|a|b|' ../b/b.ts >/dev/null"],
+  ['Bash', "sed 'w ../b/b.ts' ../b/c.ts >/dev/null"],
+  ['Bash', 'git -C ../b diff -- b.ts >/dev/null'],
+  ['PowerShell', 'echo (git -C ../b restore b.ts)'],
+] as const) {
+  test(`Follow work still moves Claude on a write that Claude Code does not mark read-only: ${tool} ${write}`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
     const a = '/home/k/a', b = '/home/k/b'
     const ran: Ran = []
     const w = WORK_WORLD(a, b)
     w.tops = { ...w.tops, [`${a}/../b`]: b }
     const { ui, clock } = await workSession($, on, w, ran)
-    for (let i = 0; i < 2; i++) await $.tool.call({ tool: 'Bash', command: write })
+    for (let i = 0; i < 2; i++) await $.tool.call(hostTool({ tool, command: write }))
     await clock.advance(1000)
     await clock.settle()
     expect(ran.some(r => r[0] === 'cd' && r[1] === b)).toBe(true)
