@@ -28,6 +28,7 @@ export type World = {
   files?: Record<string, string>
   mtimes?: Record<string, number>
   patch?: string
+  quotedPatch?: string
   untracked?: string[]
   untrackedPatch?: string
   unborn?: boolean
@@ -202,7 +203,7 @@ export function world(on: On, w: World, ran: Ran) {
     if (argv[0] === 'uname') return ok(w.os === 'darwin' ? 'Darwin\n' : 'Linux\n')
     if (argv[0] === 'sh') return ok('missing\n')
     if (argv[0] === 'git') {
-      const verb = argv.slice(4).find(a => !a.startsWith('-'))
+      const verb = argv.slice(4).find((a, i, rest) => !a.startsWith('-') && rest[i - 1] !== '-c')
       if (verb === 'diff-tree') return ok((w.diffTree ?? []).join('\0'))
       if (verb === 'hash-object') return ok('4b825dc642cb6eb9a060e54bf8d69288fbee4904\n')
       if (verb === 'rev-parse' && argv.includes('--verify') && w.unborn) return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -221,7 +222,7 @@ export function world(on: On, w: World, ran: Ran) {
       if (verb === 'rev-parse') return w.top ? ok(`\n${w.top}\n`) : { value: { exitCode: 128, stdout: '', stderr: 'not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }
       if (verb === 'status') return ok(w.status)
       if (verb === 'diff' && argv.includes('--no-index')) return ok(w.untrackedPatch ?? '')
-      if (verb === 'diff' && argv.includes('--no-ext-diff')) return ok(w.patch ?? '')
+      if (verb === 'diff' && argv.includes('--no-ext-diff')) return ok((argv.includes('core.quotePath=false') ? w.patch : (w.quotedPatch ?? w.patch)) ?? '')
       if (verb === 'ls-files' && argv.includes('--others')) return ok((w.untracked ?? []).join('\0'))
       if (verb === 'diff') return ok(w.numstat)
       if (verb === 'ls-files') {
