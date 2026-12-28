@@ -14,7 +14,7 @@ import { DESK, ICONS, selectionOn } from '../hooks/svg'
 import { badPattern, stamp } from '../hooks/tree'
 import { cellWidth } from '../hooks/width'
 
-import { type World, type Ran, opens, registered, spawns, world, mountPane, paneProps, texts, has, kids, propsOf, isRowsProps, rowsProps, treeRows, PNG_1PX, GUARD_WORLD, WORK_WORLD, workSession } from './world'
+import { type World, type Ran, opens, registered, spawns, world, mountPane, paneProps, texts, has, kids, propsOf, isRowsProps, rowsProps, treeRows, PNG_1PX, GUARD_WORLD, WORK_WORLD, workSession, hostTool } from './world'
 
 const HERDR_SPLIT = '{"id":"cli:pane:split","result":{"pane":{"agent_status":"unknown","cwd":"/home/k/proj","focused":false,"pane_id":"w1:p37","parent_pane_id":"w1:p35","tab_id":"w1:tV","workspace_id":"w1"},"type":"pane_info"}}'
 
@@ -98,7 +98,6 @@ function peekOf(tree: unknown): RowsProps & { preview: NonNullable<RowsProps['pr
 }
 
 const wheelDown = { component: 'Pane', requestId: 'filetree', by: 1, offset: 1, bodyRows: 20, contentRows: 100, origin: { kind: 'person' } } satisfies UiScrollInput
-const hostTool = (input: { tool: string; [field: string]: unknown }) => input as unknown as Parameters<Engine['tool']['call']>[0]
 
 const STAMP = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/
 const NERD = /[\u{e000}-\u{f8ff}\u{f0000}-\u{fffff}]/u
@@ -960,6 +959,29 @@ test('d diffs against the empty tree before the first commit, and a binary chang
   expect(ran.some(a => a[0] === 'git' && a.includes('hash-object'))).toBe(true)
   expect(ran.some(a => a[0] === 'git' && a.includes('--no-ext-diff') && a.includes('4b825dc642cb6eb9a060e54bf8d69288fbee4904'))).toBe(true)
   expect(await texts(ui)).toContain('(binary file changed)')
+  await ui.unmount()
+})
+
+test('d shows a changed picture whose name is not ASCII, and a folder diff heads each file with its real name', { timeoutMs: 20_000 }, async ($, on) => {
+  const ran: Ran = []
+  const root = '/home/k/proj'
+  const patchOf = (dir: string, picture: string, notes: string, q: string) =>
+    `diff --git ${q}a/${dir}/${picture}${q} ${q}b/${dir}/${picture}${q}\nindex 1..2 100644\nBinary files ${q}a/${dir}/${picture}${q} and ${q}b/${dir}/${picture}${q} differ\n` +
+    `diff --git ${q}a/${dir}/${notes}${q} ${q}b/${dir}/${notes}${q}\nindex 1..2 100644\n--- ${q}a/${dir}/${notes}${q}\n+++ ${q}b/${dir}/${notes}${q}\n@@ -1 +1 @@\n-one\n+two\n`
+  const clock = world(on, {
+    os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['été', 'dir']], [`${root}/été`]: [['図.png', 'file'], ['計画.md', 'file']] },
+    status: '## main\0 M été/図.png\0 M été/計画.md\0', numstat: '',
+    patch: patchOf('été', '図.png', '計画.md', ''),
+    quotedPatch: patchOf('\\303\\251t\\303\\251', '\\345\\233\\263.png', '\\350\\250\\210\\347\\224\\273.md', '"'),
+  }, ran)
+  const ui = await mountPane($, clock, root, 'terminal')
+  await ui.post({ key: 'home' }, { in: 'rows' })
+  await ui.post({ key: 'd' }, { in: 'rows' })
+  await clock.settle()
+  const out = await texts(ui)
+  expect(out).toContain('2 changed files against HEAD')
+  expect(out).toContain('"title":"été/図.png"')
+  expect(out).toContain('"title":"été/計画.md"')
   await ui.unmount()
 })
 
