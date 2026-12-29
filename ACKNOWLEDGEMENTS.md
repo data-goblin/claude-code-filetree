@@ -39,6 +39,7 @@ pull request credits them even when the code that shipped was rewritten.
 - Long names with wide characters (Japanese, Chinese, Korean, emoji) cut to the cells they take, so the row keeps its indent and icon: [@yantene](https://github.com/yantene) ([#133](https://github.com/data-goblin/claude-code-filetree/pull/133))
 - Shell commands that only read another repo never move Claude under Follow work: [@mzyazuan12](https://github.com/mzyazuan12) ([#136](https://github.com/data-goblin/claude-code-filetree/pull/136))
 - Changed files with non-ASCII names show in the diff under their real name: [@mzyazuan12](https://github.com/mzyazuan12) ([#137](https://github.com/data-goblin/claude-code-filetree/pull/137))
+- The reply's file-reference row lines up with the reply text in the terminal, with a blank row above it: [@mangxy](https://github.com/mangxy) ([#139](https://github.com/data-goblin/claude-code-filetree/pull/139))
 
 ## Ideas
 

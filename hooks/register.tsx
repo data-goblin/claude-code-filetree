@@ -338,10 +338,11 @@ export const register: Register = (on, options: FiletreeOptions) => {
     if (!refs.length) return drawn
     const { Box, Markdown } = $.ui.resolve(e)
     const links = refs.map(r => ({ href: refHref(r), label: `${relative(t.root, r.path)}:${r.line}${r.end > r.line ? `-${r.end}` : ''}` }))
+    const line = <Markdown key="filetree-refs" dimColor text={`in the file tree: ${links.map(l => `[${l.label.replace(/[[\]]/g, '\\$&')}](${l.href})`).join('  ')}`} pressableLinks={links.map(l => l.href)} onLinkPress={(link, p) => void openRef($, link.href, p.surface)} />
     return (
       <Box flexDirection="column">
         {drawn}
-        <Markdown key="filetree-refs" dimColor text={`in the file tree: ${links.map(l => `[${l.label.replace(/[[\]]/g, '\\$&')}](${l.href})`).join('  ')}`} pressableLinks={links.map(l => l.href)} onLinkPress={(link, p) => void openRef($, link.href, p.surface)} />
+        {e.surface === 'terminal' ? <Box marginLeft={2} marginTop={1}>{line}</Box> : line}
       </Box>
     )
   })

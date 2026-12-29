@@ -4606,6 +4606,9 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const drawn = JSON.stringify(await reply.drawn())
     expect(drawn).toContain(text)
     expect(drawn).toContain(`in the file tree: [src/a.ts:40-42](file://${root}/src/a.ts#L40-L42)  [src/a.ts:50](file://${root}/src/a.ts#L50)"`)
+    const refsRow = (tree: unknown) => every(tree, n => has(n, 'type') && n.type === 'Box' && has(propsOf(n), 'marginLeft') && kids(n).some(c => keyOf(c) === 'filetree-refs'))[0]
+    if (surface === 'terminal') expect(propsOf(refsRow(await reply.drawn()))).toMatchObject({ marginLeft: 2, marginTop: 1 })
+    else expect(refsRow(await reply.drawn())).toBeUndefined()
     const before = opens.length
     await reply.press({ key: 'filetree-refs', link: { href: `file://${root}/src/a.ts#L40-L42` } })
     await clock.settle()
